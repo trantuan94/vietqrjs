@@ -1,3 +1,4 @@
+/** @deprecated Describes an internal step of `VietQrV1Decryptor.decrypt`; removed in v3.0.0. */
 export interface IDecryptorElement {
   fieldId: string;
   fieldName: string;
@@ -5,6 +6,7 @@ export interface IDecryptorElement {
   required?: boolean;
 }
 
+/** @deprecated Describes an internal step of `VietQrV1Decryptor.decrypt`; removed in v3.0.0. */
 export interface IDecryptorOptions {
   required?: boolean;
   maxLength?: number;
@@ -13,6 +15,7 @@ export interface IDecryptorOptions {
   defaultValue?: string;
 }
 
+/** @deprecated Describes an internal step of `VietQrV1Decryptor.decrypt`; removed in v3.0.0. */
 export interface IDecryptedQrItem {
   fieldId: string;
   nextRawValue: string;

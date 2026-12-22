@@ -1,0 +1,61 @@
+name: ci
+
+on:
+  push:
+    branches: [develop, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint:check
+      - run: npm run typecheck
+      - run: npm test -- --maxWorkers=2
+      - run: npm run build
+      # canvas is a native dependency (a Node-API prebuild): installing the
+      # tarball in an empty project is what a consumer does, and catches a
+      # build that emitted nothing or a file left out of the package.
+      - name: The published tarball installs and round-trips a QR string
+        run: |
+          npm pack --silent
+          mkdir -p /tmp/consumer && cd /tmp/consumer && npm init -y >/dev/null
+          npm i --silent "$GITHUB_WORKSPACE"/vietqrjs-*.tgz
+          node -e "
+            const {VietQRV1Builder, VietQrV1Decryptor, BankBIN} = require('vietqrjs');
+            const qr = new VietQRV1Builder()
+              .quickBuild({acquierId: BankBIN.VIETCOMBANK, merchantId: '0123456789', amount: 50000})
+              .getQrString();
+            const data = new VietQrV1Decryptor().decrypt(qr);
+            if (data.merchantAccInfo.beneficiaryOrg.merchantId !== '0123456789' || data.txnAmount !== '50000') {
+              console.error('round trip failed', qr, data);
+              process.exit(1);
+            }
+            console.log('ok', qr);
+          "
+
+  # The code that writes and reads a VietQR string, mutated: a survivor is a
+  # broken or wrongly refused QR string the suite would not notice. Fails under
+  # the break threshold in stryker.config.mjs.
+  mutation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run mutate

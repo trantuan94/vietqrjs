@@ -1,7 +1,6 @@
 import {ServiceCode} from '../constants';
 import {
-  calcCrcCheckSum,
-  calcQrItemDataLength,
+  createQRCode,
   getEnumKeys,
   getEnumValues,
   isAN,
@@ -10,7 +9,6 @@ import {
   isNumeric,
   isServiceCode,
   isTipOrConvenienceIndicator,
-  isValidChecksum,
   isValidCountryCode,
   isValidCurrencyCode,
 } from './index';
@@ -133,52 +131,6 @@ describe('isAN', () => {
     ).toBeFalsy();
   });
 });
-describe('isValidChecksum', () => {
-  it('should be return true', () => {
-    expect(
-      isValidChecksum(
-        '00020101021238500010A000000727012200069704030108123456780206QRCASH5204601153037045802VN5915NGUYEN HUU HUAN6005HANOI6237052120190109155714228384707080000111163041009',
-      ),
-    ).toBeTruthy();
-
-    expect(
-      isValidChecksum(
-        '00020101021138570010A00000072701270006970403011200110123456780208QRIBFTTA53037045802VN6304F4E5',
-      ),
-    ).toBeTruthy();
-
-    expect(
-      isValidChecksum(
-        '00020101021238600010A00000072701300006970403011697040311012345670208QRIBFTTC530370454061800005802VN62340107NPS68690819thanh toan don hang6304A203',
-      ),
-    ).toBeTruthy();
-  });
-
-  it('should be return false', () => {
-    expect(
-      isValidChecksum(
-        '00020101021238500010A000000727012200069704030108123456780206QRCASH5204601153037045802VN5915NGUYEN HUU HUAN6005HANOI623705212019010915571422838470708000011116304100A',
-      ),
-    ).toBeFalsy();
-    expect(
-      isValidChecksum(
-        '00020101021238600010A00000072701300006970403011697040311012345670208QRIBFTTC530370454061800005802VN62340107NPS68690819thanh toan don hang6304A201',
-      ),
-    ).toBeFalsy();
-  });
-});
-
-describe('calcQrItemDataLength', () => {
-  it('should return valid length', () => {
-    expect(calcQrItemDataLength('abc')).toEqual('03');
-    expect(calcQrItemDataLength('123abc')).toEqual('06');
-  });
-  it('should handle number input', () => {
-    expect(calcQrItemDataLength(704)).toEqual('03');
-    expect(calcQrItemDataLength(53)).toEqual('02');
-  });
-});
-
 describe('isTipOrConvenienceIndicator', () => {
   it('should return true for valid indicators', () => {
     expect(isTipOrConvenienceIndicator('01')).toBeTruthy(); // INPUT_TIP
@@ -192,34 +144,23 @@ describe('isTipOrConvenienceIndicator', () => {
   });
 });
 
-describe('isValidChecksum - repeated calls', () => {
-  it('should return consistent results when called multiple times', () => {
-    const validQr =
-      '00020101021138570010A00000072701270006970403011200110123456780208QRIBFTTA53037045802VN6304F4E5';
-    expect(isValidChecksum(validQr)).toBeTruthy();
-    expect(isValidChecksum(validQr)).toBeTruthy();
-    expect(isValidChecksum(validQr)).toBeTruthy();
+describe('createQRCode', () => {
+  const pngSize = (dataUrl: string) => {
+    const png = Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ''), 'base64');
+    return {width: png.readUInt32BE(16), height: png.readUInt32BE(20)};
+  };
+
+  it('draws the image at the width asked for', async () => {
+    expect(pngSize(await createQRCode('hello', {width: 500}))).toEqual({width: 500, height: 500});
   });
-});
 
-describe('calcCrcCheckSum', () => {
-  it('should return crc', () => {
-    expect(
-      calcCrcCheckSum(
-        '00020101021238500010A000000727012200069704030108123456780206QRCASH5204601153037045802VN5915NGUYEN HUU HUAN6005HANOI623705212019010915571422838470708000011116304',
-      ),
-    ).toEqual('1009');
+  it('draws a 200px image by default', async () => {
+    expect(pngSize(await createQRCode('hello'))).toEqual({width: 200, height: 200});
+  });
 
-    expect(
-      calcCrcCheckSum(
-        '00020101021138570010A00000072701270006970403011200110123456780208QRIBFTTA53037045802VN6304',
-      ),
-    ).toEqual('F4E5');
-
-    expect(
-      calcCrcCheckSum(
-        '00020101021238600010A00000072701300006970403011697040311012345670208QRIBFTTC530370454061800005802VN62340107NPS68690819thanh toan don hang6304',
-      ),
-    ).toEqual('A203');
+  it('rejects a string too long for a QR code, rather than leaving the rejection unhandled', async () => {
+    await expect(createQRCode('x'.repeat(5000))).rejects.toThrow(
+      'The amount of data is too big to be stored in a QR Code',
+    );
   });
 });

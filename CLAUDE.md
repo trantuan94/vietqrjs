@@ -21,8 +21,11 @@ src/
 ├── interfaces/
 │   ├── vietqrbuilder.interface.ts    Builder input/option types
 │   └── vietqrdecryptor.interface.ts  Decryptor element/result types
+├── tlv/
+│   ├── tlv.ts                        TLV codec: {id}{len}{value} items + the 6304/CRC frame, both directions
+│   └── tlv.spec.ts
 └── utils/
-    ├── index.ts                      CRC-16, validators, QR image creation
+    ├── index.ts                      Value validators, QR image creation
     └── index.spec.ts
 ```
 
@@ -34,10 +37,23 @@ Compiled output goes to `dist/` (main entry: `dist/index.js`).
 npm run build        # Compile TS → dist/ (tsconfig.build.json)
 npm test             # Run Jest tests
 npm run test:cov     # Jest with coverage → coverage/
-npm run lint         # ESLint --fix
+npm run lint         # ESLint --fix (rewrites files)
+npm run lint:check   # ESLint without fixing — what CI runs
+npm run typecheck    # tsc --noEmit
+npm run mutate       # Stryker on src/{tlv,schema,decryptor,builder} → reports/mutation/
 npm run format       # Prettier on staged files
-npm run release:patch / release:minor / release:major  # Bump version + npm publish
+npm run release:patch / release:minor / release:major  # On master: bump, commit, tag, push — CI publishes
 ```
+
+## CI and releases
+
+`.github/workflows/ci.yml` runs on every push to `develop`/`master` and every pull request:
+- `verify` (Node 20, 22, 24): `lint:check`, `typecheck`, `test`, `build`, then installs the packed tarball into an empty project and round-trips a QR string through it.
+- `mutation`: `npm run mutate`, failing under the `break` threshold in `stryker.config.mjs`.
+
+**Nothing blocks a merge** on this private repository (no branch protection on GitHub Free): before merging, check `gh pr checks <number>` shows both jobs passing.
+
+`.github/workflows/release.yml` publishes on a `v*` tag, by npm **trusted publishing** (OIDC, no token, with provenance). npmjs.com → vietqrjs → Settings → Trusted Publisher must name this repository and `release.yml`. The tag must equal `package.json`'s version and be on `master`. A read-only `package` job lints, typechecks, tests, builds and packs; only the `publish` job may mint the OIDC token, and it installs nothing — it publishes that tarball with `--ignore-scripts`. Actions there are pinned to commit SHAs and npm to an exact version: keep them pinned. A private repo on GitHub Free has no protected environments or tag rulesets, so anyone who can push a `v*` tag can publish. Never `npm publish` from a laptop.
 
 ## Key Classes
 
@@ -87,7 +103,11 @@ All public symbols are re-exported from `src/index.ts`:
 
 **Interfaces:** `IVietQrDataV1`, `IMerchantAccountInfo`, `IBeneficiaryOrganiation`, `IAdditionalData`, `ILanguageTemplate`, `IBasicVietQrData`, `IGenerateQROptions`, `IDecryptedQrDataOptions`, `IDecryptedQrItem`, `IDecryptorElement`, `IDecryptorOptions`
 
-**Utils are internal** — not re-exported from the package entry.
+**Utils and the TLV codec are internal** — not re-exported from the package entry.
+
+**All TLV and CRC handling goes through `src/tlv/tlv.ts`** — the builder encodes with `encodeItem`/`frame`, the decryptor decodes with `decodeItems`/`unframe`. The codec knows nothing about VietQR fields; which fields exist and their rules stay with the builder and decryptor.
+
+**`VietQrV1Decryptor`'s interface is `decrypt` + `isValidChecksum`.** Its other public methods are `@deprecated` wrappers kept until v3.0.0; test through `decrypt()`, not through them. Error messages are part of the contract (users match on them) — keep them verbatim.
 
 ## QR String Format (EMVCo/VietQR)
 

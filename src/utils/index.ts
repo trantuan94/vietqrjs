@@ -1,4 +1,3 @@
-import {crc16ccitt} from 'crc';
 import * as QRCode from 'qrcode';
 import {createCanvas, loadImage} from 'canvas';
 import {DEFAULT_VIETQR_LOGO, ServiceCode, TipOrConvenienceIndicatorType} from '../constants';
@@ -52,22 +51,6 @@ export function isAN(value: string): boolean {
   return AN_REGEX.test(value);
 }
 
-export function isValidChecksum(rawValue: string): boolean {
-  const calculateString = rawValue.substring(0, rawValue.length - 4);
-  const checkSumValue = rawValue.substring(rawValue.length - 4);
-  return parseInt(calcCrcCheckSum(calculateString), 16) === parseInt(checkSumValue, 16);
-}
-
-export function calcQrItemDataLength(data: string | number): string {
-  return typeof data === 'string' || typeof data === 'number'
-    ? (('' + data).length + '').padStart(2, '0')
-    : '';
-}
-
-export function calcCrcCheckSum(value: string): string {
-  return crc16ccitt(value).toString(16).toUpperCase().padStart(4, '0');
-}
-
 export function isTipOrConvenienceIndicator(value: string): boolean {
   return (getEnumValues(TipOrConvenienceIndicatorType) as string[]).includes(value);
 }
@@ -85,9 +68,13 @@ export async function createQRCode(
     errorCorrectionLevel = 'H',
   } = options || {};
   const canvas = createCanvas(width, width);
-  QRCode.toCanvas(canvas, qrString, {
+  // Awaited, so a string the QR code cannot hold rejects this promise rather
+  // than becoming an unhandled rejection. `width` must be passed here too:
+  // toCanvas resizes the canvas to its own size otherwise.
+  await QRCode.toCanvas(canvas, qrString, {
     errorCorrectionLevel,
     margin,
+    width,
     color: {
       dark: color,
       light: bgColor,

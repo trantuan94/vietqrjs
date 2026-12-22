@@ -20,7 +20,8 @@ import {
   ILanguageTemplate,
   IGenerateQROptions,
 } from '../interfaces/index';
-import {calcQrItemDataLength, createQRCode, calcCrcCheckSum} from '../utils';
+import {createQRCode} from '../utils';
+import {encodeItem, frame, TlvValue} from '../tlv/tlv';
 
 export class VietQRV1Builder {
   private data: IVietQrDataV1;
@@ -177,7 +178,7 @@ export class VietQRV1Builder {
   }
 
   public build(): VietQRV1Builder {
-    const rawQrStr = [
+    const payload = [
       this.genVersion(),
       this.genInitMethod(),
       this.genMerchantAccInfo(),
@@ -191,10 +192,9 @@ export class VietQRV1Builder {
       this.genPostalCodeInfo(),
       this.genAdditionalData(),
       this.genLanguageTemplateInfo(),
-      VietQrFieldID.CRC_CODE + '04',
     ].join('');
 
-    this.qrString = rawQrStr + calcCrcCheckSum(rawQrStr);
+    this.qrString = frame(payload);
 
     return this;
   }
@@ -211,8 +211,8 @@ export class VietQRV1Builder {
     }
   }
 
-  private genBasicQrStringItem(fieldID: string, dt: any): string {
-    return dt ? `${fieldID}${calcQrItemDataLength(dt)}${dt}` : '';
+  private genBasicQrStringItem(fieldID: string, dt: TlvValue): string {
+    return encodeItem(fieldID, dt);
   }
 
   private genVersion() {
