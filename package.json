@@ -91,8 +91,12 @@
     "url": "https://github.com/trantuan94/vietqrjs/issues"
   },
   "overrides": {
-    "glob@^10": "^14.0.9",
-    "glob@^13": "^14.0.9",
-    "minimatch@^10": "^11.0.21"
+    "glob": "^14.0.9",
+    "@stryker-mutator/core": {
+      "minimatch": "^11.0.21"
+    },
+    "test-exclude": {
+      "minimatch": "^11.0.21"
+    }
   }
 }

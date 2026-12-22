@@ -160,10 +160,10 @@ ISO country and currency codes are tables in `src/constants/iso.constants.ts`, n
 **Dependabot** (`.github/dependabot.yml`) opens weekly pull requests against `develop`: npm minor/patch in two groups (`dev-dependencies`, `production-dependencies`), every major on its own, and the GitHub Actions (the SHA pins in `release.yml` included) as one group. A Dependabot pull request merges like any other: CI's `verify` and `mutation` pass. For a major, read the changelog first.
 
 **`overrides` in `package.json` is a debt with a due date.** Each entry forces a patched copy of a dev-only tool's dependency, and goes once its parent's own range admits the fix:
-- `glob@^10` and `glob@^13` → `^14.0.9`: jest 30.5 asks for `glob ^13.0.6` (and `test-exclude`, under `babel-plugin-istanbul`, for `^10`), and every 13.x is advised against (GHSA-qxr8-q827-836c; fixed in 14.0.6). Drop once jest asks for glob ≥14.0.6.
-- `minimatch@^10` → `^11.0.21`: `@stryker-mutator/core` asks for `^10`, and every 10.x is advised against (fixed only in 11). Drop once Stryker asks for minimatch 11.
+- `glob` → `^14.0.9`, everywhere: jest 30.5 asks for `glob ^13.0.6` (and `test-exclude`, under `babel-plugin-istanbul`, for `^10`), and every 13.x is advised against (GHSA-qxr8-q827-836c; fixed in 14.0.6). glob 14 brings minimatch 11 itself. Drop once jest and `test-exclude` ask for glob ≥14.0.6.
+- `@stryker-mutator/core` and `test-exclude` → `minimatch ^11.0.21`: both ask for `^10`, and every 10.x is advised against (fixed only in 11). Drop each once it asks for minimatch 11.
 
-They are keyed by the requested RANGE, not by the parent: a parent-scoped override does not reach a copy npm deduped to the root. Eslint's `minimatch` 3 is left alone on purpose — eslint 9 calls it as a function, which minimatch 11 is not, and 3.1.5 is outside these advisories. An override reaches a lockfile entry only when npm resolves it again: after changing one, delete the affected `node_modules/...` entries from `package-lock.json` and `npm install`.
+`minimatch` is overridden per parent, never everywhere: eslint 9 calls its `minimatch` 3 as a function, which minimatch 11 is not (and 3.1.5 is outside these advisories). Do not key an override by a version range (`"glob@^13"`): npm 11 honours it, but npm 10 — what Node 20 and 22 ship, and CI runs — then refuses the lockfile at `npm ci`. Check a lockfile change with both: `npm ci` and `npx -y npm@10 ci --dry-run`. An override reaches a lockfile entry only when npm resolves it again: after changing one, delete the affected `node_modules/...` entries from `package-lock.json` and `npm install`.
 
 ## TypeScript
 
