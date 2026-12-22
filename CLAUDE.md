@@ -141,7 +141,7 @@ npm test             # All tests
 npm run test:cov     # With coverage (outputs to coverage/)
 ```
 
-Test reports also generated as JUnit XML (`jest.junit.xml`).
+Test reports also generated as JUnit XML (`junit.xml`, gitignored).
 
 No mocking of external dependencies — tests use real VietQR string fixtures.
 
@@ -152,8 +152,18 @@ No mocking of external dependencies — tests use real VietQR string fixtures.
 | `canvas` | PNG rendering for QR image generation |
 | `qrcode` | QR code string → canvas |
 | `crc` | CRC-16 CCITT checksum |
-| `country-data` | ISO country + currency code validation |
-| `lodash` | Utility functions |
+
+ISO country and currency codes are tables in `src/constants/iso.constants.ts`, not a dependency.
+
+`npm audit --omit=dev` (what a consumer installs) must stay at zero; check it, and `npm audit`, after any dependency change.
+
+**Dependabot** (`.github/dependabot.yml`) opens weekly pull requests against `develop`: npm minor/patch in two groups (`dev-dependencies`, `production-dependencies`), every major on its own, and the GitHub Actions (the SHA pins in `release.yml` included) as one group. A Dependabot pull request merges like any other: CI's `verify` and `mutation` pass. For a major, read the changelog first.
+
+**`overrides` in `package.json` is a debt with a due date.** Each entry forces a patched copy of a dev-only tool's dependency, and goes once its parent's own range admits the fix:
+- `glob` → `^14.0.9`, everywhere: jest 30.5 asks for `glob ^13.0.6` (and `test-exclude`, under `babel-plugin-istanbul`, for `^10`), and every 13.x is advised against (GHSA-qxr8-q827-836c; fixed in 14.0.6). glob 14 brings minimatch 11 itself. Drop once jest and `test-exclude` ask for glob ≥14.0.6.
+- `@stryker-mutator/core` and `test-exclude` → `minimatch ^11.0.21`: both ask for `^10`, and every 10.x is advised against (fixed only in 11). Drop each once it asks for minimatch 11.
+
+`minimatch` is overridden per parent, never everywhere: eslint 9 calls its `minimatch` 3 as a function, which minimatch 11 is not (and 3.1.5 is outside these advisories). Do not key an override by a version range (`"glob@^13"`): npm 11 honours it, but npm 10 — what Node 20 and 22 ship, and CI runs — then refuses the lockfile at `npm ci`. Check a lockfile change with both: `npm ci` and `npx -y npm@10 ci --dry-run`. An override reaches a lockfile entry only when npm resolves it again: after changing one, delete the affected `node_modules/...` entries from `package-lock.json` and `npm install`.
 
 ## TypeScript
 
@@ -164,8 +174,6 @@ No mocking of external dependencies — tests use real VietQR string fixtures.
 
 ## Release Process
 
-1. `npm run build` — ensure dist is up to date
-2. `npm test` — all tests pass
-3. `npm run release:patch|minor|major` — bumps version in package.json and publishes to npm public registry
+Publishing is CI's (see CI and releases): a `release/x.y.z` branch from `develop` bumps the version (`npm version x.y.z --no-git-tag-version`), merges into `master` by pull request, and the tag `vx.y.z` on that merge commit runs `release.yml`. Then bring the bump back to `develop` with a pull request from `master`. `npm run release:patch|minor|major` does the bump and tag push in one step, on `master`.
 
 Husky pre-commit hook runs `pretty-quick --staged` automatically.

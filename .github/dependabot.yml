@@ -1,0 +1,31 @@
+# Weekly upgrade pull requests against develop (CLAUDE.md → Dependencies). Security alerts and security updates are
+# separate switches, under GitHub → Settings → Code security.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    # A dependency joins the FIRST group it matches. Majors match neither group, so each arrives in a pull request of
+    # its own, to be read (changelog first) before it merges.
+    groups:
+      # Tooling (jest, eslint, stryker, typescript…): one pull request for its minor and patch releases
+      dev-dependencies:
+        dependency-type: development
+        update-types: [minor, patch]
+      # What the published package runs on (canvas, qrcode, crc) stays in its own pull request
+      production-dependencies:
+        dependency-type: production
+        update-types: [minor, patch]
+
+  # Also bumps the SHA pins in release.yml, with their `# vN` comments
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ['*']
