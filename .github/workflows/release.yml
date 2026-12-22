@@ -1,0 +1,39 @@
+name: release
+
+# Publishes when a version tag is pushed. On master: `npm run release:patch`
+# (or :minor / :major), which bumps package.json, commits, tags v<version> and
+# pushes the commit with its tag.
+#
+# Authenticates by npm TRUSTED PUBLISHING (OIDC): there is no token. npmjs.com →
+# vietqrjs → Settings → Trusted Publisher names this repository and this
+# workflow file (`release.yml`); npm then accepts a publish only from a run of
+# exactly that. Nothing to leak, nothing to rotate, and 2FA is not asked for.
+# Renaming this file breaks publishing until the trusted publisher is updated.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  id-token: write # the OIDC token npm exchanges for a publish, and provenance
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: npm
+      # Trusted publishing needs a recent npm CLI; do not rely on the one the
+      # Node release bundles.
+      - run: npm install -g npm@latest
+      - run: npm --version
+      - run: npm ci
+      - name: The tag matches package.json
+        run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
+      # prepublishOnly runs the build and the tests. Provenance is generated
+      # from the same OIDC identity.
+      - run: npm publish --provenance --access public

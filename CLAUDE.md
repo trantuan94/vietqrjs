@@ -37,10 +37,23 @@ Compiled output goes to `dist/` (main entry: `dist/index.js`).
 npm run build        # Compile TS → dist/ (tsconfig.build.json)
 npm test             # Run Jest tests
 npm run test:cov     # Jest with coverage → coverage/
-npm run lint         # ESLint --fix
+npm run lint         # ESLint --fix (rewrites files)
+npm run lint:check   # ESLint without fixing — what CI runs
+npm run typecheck    # tsc --noEmit
+npm run mutate       # Stryker on src/{tlv,schema,decryptor,builder} → reports/mutation/
 npm run format       # Prettier on staged files
-npm run release:patch / release:minor / release:major  # Bump version + npm publish
+npm run release:patch / release:minor / release:major  # On master: bump, commit, tag, push — CI publishes
 ```
+
+## CI and releases
+
+`.github/workflows/ci.yml` runs on every push to `develop`/`master` and every pull request:
+- `verify` (Node 20, 22, 24): `lint:check`, `typecheck`, `test`, `build`, then installs the packed tarball into an empty project and round-trips a QR string through it.
+- `mutation`: `npm run mutate`, failing under the `break` threshold in `stryker.config.mjs`.
+
+**Nothing blocks a merge** on this private repository (no branch protection on GitHub Free): before merging, check `gh pr checks <number>` shows both jobs passing.
+
+`.github/workflows/release.yml` publishes on a `v*` tag, by npm **trusted publishing** (OIDC, no token, with provenance). npmjs.com → vietqrjs → Settings → Trusted Publisher must name this repository and `release.yml`. The tag must equal `package.json`'s version; `prepublishOnly` builds and tests first. Never `npm publish` from a laptop.
 
 ## Key Classes
 
