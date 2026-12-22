@@ -1,5 +1,6 @@
 import {ServiceCode} from '../constants';
 import {
+  createQRCode,
   getEnumKeys,
   getEnumValues,
   isAN,
@@ -140,5 +141,26 @@ describe('isTipOrConvenienceIndicator', () => {
     expect(isTipOrConvenienceIndicator('00')).toBeFalsy();
     expect(isTipOrConvenienceIndicator('04')).toBeFalsy();
     expect(isTipOrConvenienceIndicator('')).toBeFalsy();
+  });
+});
+
+describe('createQRCode', () => {
+  const pngSize = (dataUrl: string) => {
+    const png = Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ''), 'base64');
+    return {width: png.readUInt32BE(16), height: png.readUInt32BE(20)};
+  };
+
+  it('draws the image at the width asked for', async () => {
+    expect(pngSize(await createQRCode('hello', {width: 500}))).toEqual({width: 500, height: 500});
+  });
+
+  it('draws a 200px image by default', async () => {
+    expect(pngSize(await createQRCode('hello'))).toEqual({width: 200, height: 200});
+  });
+
+  it('rejects a string too long for a QR code, rather than leaving the rejection unhandled', async () => {
+    await expect(createQRCode('x'.repeat(5000))).rejects.toThrow(
+      'The amount of data is too big to be stored in a QR Code',
+    );
   });
 });
