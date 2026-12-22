@@ -68,9 +68,13 @@ export async function createQRCode(
     errorCorrectionLevel = 'H',
   } = options || {};
   const canvas = createCanvas(width, width);
-  QRCode.toCanvas(canvas, qrString, {
+  // Awaited, so a string the QR code cannot hold rejects this promise rather
+  // than becoming an unhandled rejection. `width` must be passed here too:
+  // toCanvas resizes the canvas to its own size otherwise.
+  await QRCode.toCanvas(canvas, qrString, {
     errorCorrectionLevel,
     margin,
+    width,
     color: {
       dark: color,
       light: bgColor,
