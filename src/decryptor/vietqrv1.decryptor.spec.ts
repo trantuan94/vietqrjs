@@ -1,5 +1,3 @@
-import {VietQRFieldName, VietQrFieldID} from '../constants';
-import {isANS, isNumeric} from '../utils';
 import {calcCrc, encodeItems, frame} from '../tlv/tlv';
 import {VietQrV1Decryptor} from './vietqrv1.decryptor';
 
@@ -271,7 +269,7 @@ describe('VietQrV1Decryptor', () => {
           decryptor.decrypt(
             qrWith({'38': '0010A0000007270138' + '00069704030116970403110123456702031114'}),
           ).merchantAccInfo,
-        ).toEqual({
+        ).toStrictEqual({
           guid: 'A000000727',
           beneficiaryOrg: {acquierId: '970403', merchantId: '9704031101234567'},
           serviceCode: undefined,
@@ -433,91 +431,6 @@ describe('VietQrV1Decryptor', () => {
       expect(decryptor.isValidChecksum(payload + calcCrc(payload))).toBe(false);
       expect(() => decryptor.decrypt(payload + calcCrc(payload))).toThrow(
         'QR string has invalid Cyclic Redundency checksum.',
-      );
-    });
-  });
-
-  describe('deprecated methods (removed in v3.0.0) still answer as before', () => {
-    it('decryptBeneficiaryOrg', () => {
-      expect(decryptor.decryptBeneficiaryOrg('00069704030116970403110123456702031114')).toEqual({
-        acquierId: '970403',
-        merchantId: '9704031101234567',
-      });
-    });
-
-    it('decryptMerchantAccInfo', () => {
-      expect(decryptor.decryptMerchantAccInfo('0010A000000727012300069704030109123456789')).toEqual(
-        {
-          guid: 'A000000727',
-          beneficiaryOrg: {acquierId: '970403', merchantId: '123456789'},
-          serviceCode: undefined,
-        },
-      );
-    });
-
-    it('decryptLanguageTemplate', () => {
-      expect(decryptor.decryptLanguageTemplate('0002en0107shop vn0205Hanoi')).toEqual({
-        preference: 'en',
-        merchantName: 'shop vn',
-        merchantCity: 'Hanoi',
-      });
-    });
-
-    it('decryptAdditionalData', () => {
-      expect(decryptor.decryptAdditionalData('0107B123456')).toEqual({billNumber: 'B123456'});
-    });
-
-    it('validateQrItem', () => {
-      expect(() =>
-        decryptor.validateQrItem('VN0', 3, 'currency code', {
-          fixedLength: 3,
-          customValidate: isNumeric,
-        }),
-      ).toThrow('Value of currency code is invalid');
-    });
-
-    it('readQrItem', () => {
-      expect(
-        decryptor.readQrItem({
-          fieldId: VietQrFieldID.VERSION,
-          fieldName: VietQRFieldName.VERSION,
-          rawValue: '0002015802VN',
-          required: true,
-        }),
-      ).toEqual({
-        fieldId: '00',
-        fieldName: 'version',
-        value: '01',
-        length: 2,
-        nextRawValue: '5802VN',
-      });
-      expect(() =>
-        decryptor.readQrItem({
-          fieldId: VietQrFieldID.POSTAL_CODE,
-          fieldName: VietQRFieldName.POSTAL_CODE,
-          rawValue: '61a501112',
-        }),
-      ).toThrow('Length of postal code in QR string is invalid.');
-    });
-
-    it('decryptQrItem', () => {
-      expect(
-        decryptor.decryptQrItem(
-          '010501234',
-          VietQrFieldID.POSTAL_CODE,
-          VietQRFieldName.POSTAL_CODE,
-          {
-            required: false,
-            customValidate: isANS,
-          },
-        ),
-      ).toEqual({fieldId: VietQrFieldID.POSTAL_CODE, nextRawValue: '010501234'});
-    });
-
-    it('ignoreUnknownQrItem', () => {
-      expect(decryptor.ignoreUnknownQrItem('7803abc5802VN', '')).toEqual('5802VN');
-      expect(() => decryptor.ignoreUnknownQrItem('781a00', 'Additional Data')).toThrow(
-        'Length of unknown field ID 78 in Additional Data field of QR is invalid.',
       );
     });
   });
