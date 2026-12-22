@@ -39,6 +39,8 @@ Its interface is `decrypt()` and `isValidChecksum()`. These internal steps of `d
 #### Fixes
 - `decrypt()` now requires the string to end in the CRC item (`6304` + 4 hex digits), as `isValidChecksum()` always did. A string whose last 4 characters merely matched the CRC was accepted before.
 - `build()` now throws when a field's value is longer than 99 characters. It used to write a 3-digit length, producing a QR string no reader could parse.
+- `generateQR()` now draws the image at the `width` asked for (default 200px). The option was ignored, and the image came out at the QR library's own size (e.g. 180px for `width: 300`).
+- `generateQR()` no longer crashes the process when the QR string cannot be drawn (too much data for a QR code). The drawing was not awaited, so its rejection went unhandled; now `generateQR()` logs the error and resolves to `undefined`, as it does for every other failure.
 
 #### Internal
 - One TLV codec (`src/tlv/`) encodes and decodes every `{id}{length}{value}` item and the CRC frame, for both the builder and the decryptor.
