@@ -48,6 +48,9 @@ The builder now applies the same field rules as the decryptor — one schema def
 #### Removed from `VietQrV1Decryptor` (deprecated in v2.1.0)
 `readQrItem`, `validateQrItem`, `decryptQrItem`, `decryptMerchantAccInfo`, `decryptBeneficiaryOrg`, `decryptLanguageTemplate`, `decryptAdditionalData`, `ignoreUnknownQrItem`, and the types `IDecryptorElement`, `IDecryptorOptions`, `IDecryptedQrItem`. Read the same data from the result of `decrypt()`.
 
+#### Package contents
+The package now ships `dist/` alone (with README and package.json); `src/`, the specs and the repository's configs are no longer published. Import from `vietqrjs`, or from `vietqrjs/dist/...`: a path into `vietqrjs/src/...` no longer resolves. Source maps carry their sources inline, so stack traces and debuggers still show the TypeScript.
+
 #### New
 - `setTipOrConvenienceIndicator(indicator, fee?)` sets fields 55–57, which the builder could not set before: a fixed fee for `FEE_FIXED`, a percentage for `FEE_PERCENTAGE`, none for `INPUT_TIP`.
 
