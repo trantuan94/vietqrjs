@@ -1,5 +1,6 @@
 import {VietQRFieldName, VietQrFieldID} from '../constants';
-import {calcCrcCheckSum, isANS, isNumeric} from '../utils';
+import {isANS, isNumeric} from '../utils';
+import {calcCrc, encodeItems, frame} from '../tlv/tlv';
 import {VietQrV1Decryptor} from './vietqrv1.decryptor';
 
 describe('VietQrV1Decryptor', () => {
@@ -154,55 +155,43 @@ describe('VietQrV1Decryptor', () => {
     });
 
     it('should throw error by invalid checksum', () => {
-      try {
+      expect(() =>
         decryptor.decrypt(
           '00020101021238500010A000000727012200069704030108123456780206QRCASH5204601153037045802VN5915NGUYEN HUU HUAN6005HANOI6105100006237052120190109155714228384707080000111164260002en0107shop vn0205Hanoi630476CD',
-        );
-      } catch (err) {
-        expect(err.message).toEqual('QR string has invalid Cyclic Redundency checksum.');
-      }
+        ),
+      ).toThrow('QR string has invalid Cyclic Redundency checksum.');
     });
     it('should throw error by validate required fields', () => {
-      try {
+      expect(() =>
         decryptor.decrypt(
           '01021238500010A000000727012200069704030108123456780206QRCASH5204601153037045802VN5915NGUYEN HUU HUAN6005HANOI6237052120190109155714228384707080000111163044C99',
-        );
-      } catch (err) {
-        expect(err.message).toEqual('Field version in QR string must be start with 00.');
-      }
-      try {
+        ),
+      ).toThrow('Field version in QR string must be start with 00.');
+      expect(() =>
         decryptor.decrypt(
           '00020138500010A000000727012200069704030108123456780206QRCASH5204601153037045802VN5915NGUYEN HUU HUAN6005HANOI6237052120190109155714228384707080000111163046EF0',
-        );
-      } catch (err) {
-        expect(err.message).toEqual('Field initial method in QR is required.');
-      }
-      try {
+        ),
+      ).toThrow('Field initial method in QR is required.');
+      expect(() =>
         decryptor.decrypt(
           '00020101021253037045802VN5915NGUYEN HUU HUAN6005HANOI62370521201901091557142283847070800001111630447BE',
-        );
-      } catch (err) {
-        expect(err.message).toEqual('Field merchant account information in QR is required.');
-      }
-      try {
+        ),
+      ).toThrow('Field merchant account information in QR is required.');
+      expect(() =>
         decryptor.decrypt(
           '00020101021238500010A000000727012200069704030108123456780206QRCASH520460115802VN5915NGUYEN HUU HUAN6005HANOI623705212019010915571422838470708000011116304FDB8',
-        );
-      } catch (err) {
-        expect(err.message).toEqual('Field currency in QR is required.');
-      }
-      try {
+        ),
+      ).toThrow('Field currency in QR is required.');
+      expect(() =>
         decryptor.decrypt(
           '00020101021238500010A000000727012200069704030108123456780206QRCASH5204601153037045915NGUYEN HUU HUAN6005HANOI6237052120190109155714228384707080000111163041028',
-        );
-      } catch (err) {
-        expect(err.message).toEqual('Field country code in QR is required.');
-      }
+        ),
+      ).toThrow('Field country code in QR is required.');
     });
     it('decrypt qrpush with INPUT_TIP (tip indicator 01)', () => {
       const base =
         '00020101021238580010A00000072701300006970403011621129950446040250206QRPUSH52045812530370454061800005502015802VN5910PHUONG CAC6005HANOI62110307NPS68696304';
-      const qrString = base + calcCrcCheckSum(base);
+      const qrString = base + calcCrc(base);
       const qrData = decryptor.decrypt(qrString);
 
       expect(qrData.tipConvenienceIndicator).toEqual('01');
@@ -213,7 +202,7 @@ describe('VietQrV1Decryptor', () => {
     it('decrypt qrpush with FEE_FIXED (tip indicator 02)', () => {
       const base =
         '00020101021238580010A00000072701300006970403011621129950446040250206QRPUSH5204581253037045406180000550202560450005802VN5910PHUONG CAC6005HANOI62110307NPS68696304';
-      const qrString = base + calcCrcCheckSum(base);
+      const qrString = base + calcCrc(base);
       const qrData = decryptor.decrypt(qrString);
 
       expect(qrData.tipConvenienceIndicator).toEqual('02');
@@ -224,7 +213,7 @@ describe('VietQrV1Decryptor', () => {
     it('decrypt qrpush with FEE_PERCENTAGE (tip indicator 03)', () => {
       const base =
         '00020101021238580010A00000072701300006970403011621129950446040250206QRPUSH520458125303704540618000055020357045.005802VN5910PHUONG CAC6005HANOI62110307NPS68696304';
-      const qrString = base + calcCrcCheckSum(base);
+      const qrString = base + calcCrc(base);
       const qrData = decryptor.decrypt(qrString);
 
       expect(qrData.tipConvenienceIndicator).toEqual('03');
@@ -233,56 +222,230 @@ describe('VietQrV1Decryptor', () => {
     });
 
     it('should throw error by tip or convenience', () => {
-      try {
+      expect(() =>
         decryptor.decrypt(
           '00020101021238580010A00000072701300006970403011621129950446040250206QRPUSH52045812530370454061800005502045802VN5910PHUONG CAC6005HANOI62110307NPS68696304A6A4',
-        );
-      } catch (err) {
-        expect(err.message).toEqual('Value of tip or convenience indicator is invalid');
-      }
+        ),
+      ).toThrow('Value of tip or convenience indicator is invalid');
 
-      try {
+      expect(() =>
         decryptor.decrypt(
           '00020101021238580010A00000072701300006970403011621129950446040250206QRPUSH520458125303704540618000055020257035.05802VN5910PHUONG CAC6005HANOI62110307NPS686963047EA0',
-        );
-      } catch (err) {
-        expect(err.message).toEqual('value of convenience fee fixed in QR is required.');
-      }
+        ),
+      ).toThrow('value of convenience fee fixed in QR is required.');
 
-      try {
+      expect(() =>
         decryptor.decrypt(
           '00020101021238580010A00000072701300006970403011621129950446040250206QRPUSH52045812530370454061800005502035605100005802VN5910PHUONG CAC6005HANOI62110307NPS6869630497BE',
-        );
-      } catch (err) {
-        expect(err.message).toEqual('value of convenience fee percentage in QR is required.');
-      }
+        ),
+      ).toThrow('value of convenience fee percentage in QR is required.');
     });
   });
 
-  describe('decryptBeneficiaryOrg', () => {
-    it('should return acquier info', () => {
+  describe('decrypt: sections and field rules', () => {
+    // A valid QR string with any top-level item replaced; '' omits it.
+    const ORDER = ['00', '01', '38', '53', '54', '58', '59', '61', '62', '64'];
+    const DEFAULTS: Record<string, string> = {
+      '00': '01',
+      '01': '12',
+      '38': encodeItems([
+        ['00', 'A000000727'],
+        [
+          '01',
+          encodeItems([
+            ['00', '970403'],
+            ['01', '2112995044604025'],
+          ]),
+        ],
+        ['02', 'QRPUSH'],
+      ]),
+      '53': '704',
+      '58': 'VN',
+    };
+    const qrWith = (overrides: Record<string, string> = {}, tail = ''): string =>
+      frame(encodeItems(ORDER.map((id) => [id, overrides[id] ?? DEFAULTS[id]])) + tail);
+
+    describe('merchant account information', () => {
+      it('decodes the beneficiary organization, skipping unknown items', () => {
+        expect(
+          decryptor.decrypt(
+            qrWith({'38': '0010A0000007270138' + '00069704030116970403110123456702031114'}),
+          ).merchantAccInfo,
+        ).toEqual({
+          guid: 'A000000727',
+          beneficiaryOrg: {acquierId: '970403', merchantId: '9704031101234567'},
+          serviceCode: undefined,
+        });
+      });
+
+      it('decodes the service code and ignores an unknown trailing item', () => {
+        expect(
+          decryptor.decrypt(
+            qrWith({'38': '0010A00000072701300006970403011697040311012345670208QRIBFTTC0303abc0'}),
+          ).merchantAccInfo,
+        ).toEqual({
+          guid: 'A000000727',
+          beneficiaryOrg: {acquierId: '970403', merchantId: '9704031101234567'},
+          serviceCode: 'QRIBFTTC',
+        });
+      });
+
+      it.each([
+        [
+          '0010A000000727012001169704031101234567',
+          'Field acquirer ID in Benificiary Organization is required.',
+        ],
+        [
+          '0010A00000072701100006970403',
+          'Field merchant ID in Benificiary Organization is required.',
+        ],
+        [
+          '01300006970403011697040311012345670208QRIBFTTC',
+          'guid in Merchant Account Information is required.',
+        ],
+        [
+          '0010A0000007270208QRIBFTTC',
+          'beneficiary Organization in Merchant Account Information is required.',
+        ],
+        ['0010', 'Field guid in QR string is required.'],
+      ])('refuses %p', (section, message) => {
+        expect(() => decryptor.decrypt(qrWith({'38': section}))).toThrow(message);
+      });
+    });
+
+    describe('language template', () => {
+      it('decodes it, ignoring an unknown item and a trailing fragment', () => {
+        expect(
+          decryptor.decrypt(qrWith({'64': '0002en0107shop vn0205Hanoi3'})).languageTemplate,
+        ).toEqual({preference: 'en', merchantName: 'shop vn', merchantCity: 'Hanoi'});
+        expect(
+          decryptor.decrypt(qrWith({'64': '0002en0107shop vn0305Hanoi'})).languageTemplate,
+        ).toEqual({preference: 'en', merchantName: 'shop vn'});
+      });
+
+      it('includes an absent merchantCity as undefined when lean=false', () => {
+        expect(
+          decryptor.decrypt(qrWith({'64': '0002en0107shop vn'}), {lean: false}).languageTemplate,
+        ).toEqual({preference: 'en', merchantName: 'shop vn', merchantCity: undefined});
+      });
+
+      it.each([
+        ['0107shop vn0205Hanoi', 'preference in Language Template is required.'],
+        ['0002en0305Hanoi', 'merchant name in Language Template is required.'],
+      ])('refuses %p', (section, message) => {
+        expect(() => decryptor.decrypt(qrWith({'64': section}))).toThrow(message);
+      });
+    });
+
+    describe('additional data', () => {
+      it('returns only present fields when lean=true (default)', () => {
+        expect(decryptor.decrypt(qrWith({'62': '0107B123456'})).additionalData).toEqual({
+          billNumber: 'B123456',
+        });
+      });
+
+      it('returns every field, absent ones as undefined, when lean=false', () => {
+        expect(
+          decryptor.decrypt(qrWith({'62': '0107B123456'}), {lean: false}).additionalData,
+        ).toEqual({
+          billNumber: 'B123456',
+          mobileNumber: undefined,
+          storeLabel: undefined,
+          loyaltyNumber: undefined,
+          referenceLabel: undefined,
+          customerLabel: undefined,
+          terminalLabel: undefined,
+          purposeOfTxn: undefined,
+          additionalConsumerDataReq: undefined,
+        });
+      });
+
+      it('decodes every field', () => {
+        expect(
+          decryptor.decrypt(
+            qrWith({
+              '62': '0106B12345021003900000010307NPS68690402100506123456060312307060011220809pay a box0901A1003abc1',
+            }),
+          ).additionalData,
+        ).toEqual({
+          billNumber: 'B12345',
+          mobileNumber: '0390000001',
+          storeLabel: 'NPS6869',
+          loyaltyNumber: '10',
+          referenceLabel: '123456',
+          customerLabel: '123',
+          terminalLabel: '001122',
+          purposeOfTxn: 'pay a box',
+          additionalConsumerDataReq: 'A',
+        });
+      });
+    });
+
+    describe('field rules', () => {
+      it('refuses a value shorter than its declared length', () => {
+        expect(() => decryptor.decrypt(qrWith({'62': '0110B12'}))).toThrow(
+          'Length of bill Number is not equal to defined length in QR string.',
+        );
+      });
+
+      it('refuses a value longer than the maximum', () => {
+        expect(() => decryptor.decrypt(qrWith({'59': 'N'.repeat(31)}))).toThrow(
+          'Length of merchant Name in QR string must be less than or equal to 30.',
+        );
+      });
+
+      it('refuses a value of the wrong fixed length', () => {
+        expect(() => decryptor.decrypt(qrWith({'53': '70'}))).toThrow(
+          'Length of currency in QR string must be equal to 3.',
+        );
+      });
+
+      it('refuses a value its validator rejects', () => {
+        expect(() => decryptor.decrypt(qrWith({'53': 'VN0'}))).toThrow(
+          'Value of currency is invalid',
+        );
+      });
+
+      it('refuses an invalid length on a known field', () => {
+        expect(() => decryptor.decrypt(qrWith({}, '61a501112'))).toThrow(
+          'Length of postal code in QR string is invalid.',
+        );
+      });
+
+      it('refuses an invalid length on an unknown field, naming the section', () => {
+        expect(() => decryptor.decrypt(qrWith({}, '781a00'))).toThrow(
+          'Length of unknown field ID 78 of QR is invalid.',
+        );
+        expect(() => decryptor.decrypt(qrWith({'62': '781a00'}))).toThrow(
+          'Length of unknown field ID 78 in Additional Data field of QR is invalid.',
+        );
+      });
+
+      it('reports the first error in input order', () => {
+        expect(() => decryptor.decrypt(qrWith({'53': 'VN0'}, '781a00'))).toThrow(
+          'Value of currency is invalid',
+        );
+      });
+    });
+
+    it('refuses a string whose CRC matches but which does not end in the CRC item', () => {
+      const payload = encodeItems(ORDER.map((id) => [id, DEFAULTS[id]]));
+      expect(decryptor.isValidChecksum(payload + calcCrc(payload))).toBe(false);
+      expect(() => decryptor.decrypt(payload + calcCrc(payload))).toThrow(
+        'QR string has invalid Cyclic Redundency checksum.',
+      );
+    });
+  });
+
+  describe('deprecated methods (removed in v3.0.0) still answer as before', () => {
+    it('decryptBeneficiaryOrg', () => {
       expect(decryptor.decryptBeneficiaryOrg('00069704030116970403110123456702031114')).toEqual({
         acquierId: '970403',
         merchantId: '9704031101234567',
       });
     });
-    it('should be throw an Error by required field not found', () => {
-      try {
-        decryptor.decryptBeneficiaryOrg('01169704031101234567');
-      } catch (err) {
-        expect(err.message).toEqual('Field acquirer ID in Benificiary Organization is required.');
-      }
 
-      try {
-        decryptor.decryptBeneficiaryOrg('0006970403');
-      } catch (err) {
-        expect(err.message).toEqual('Field merchant ID in Benificiary Organization is required.');
-      }
-    });
-  });
-  describe('decryptMerchantAccInfo', () => {
-    it('should return value without optional serviceCode', () => {
-      // Raw: guid + beneficiaryOrg only, no serviceCode field
+    it('decryptMerchantAccInfo', () => {
       expect(decryptor.decryptMerchantAccInfo('0010A000000727012300069704030109123456789')).toEqual(
         {
           guid: 'A000000727',
@@ -292,264 +455,70 @@ describe('VietQrV1Decryptor', () => {
       );
     });
 
-    it('should return value', () => {
-      expect(
-        decryptor.decryptMerchantAccInfo(
-          '0010A00000072701300006970403011697040311012345670208QRIBFTTC0303abc0',
-        ),
-      ).toEqual({
-        guid: 'A000000727',
-        beneficiaryOrg: {
-          acquierId: '970403',
-          merchantId: '9704031101234567',
-        },
-        serviceCode: 'QRIBFTTC',
-      });
-    });
-    it('should throw error by do not have guid field', () => {
-      try {
-        decryptor.decryptMerchantAccInfo('01300006970403011697040311012345670208QRIBFTTC');
-      } catch (err) {
-        expect(err.message).toEqual('guid in Merchant Account Information is required.');
-      }
-    });
-    it('should throw error by do not have beneficiary organization field', () => {
-      try {
-        decryptor.decryptMerchantAccInfo('0010A0000007270208QRIBFTTC');
-      } catch (err) {
-        expect(err.message).toEqual(
-          'beneficiary Organization in Merchant Account Information is required.',
-        );
-      }
-    });
-  });
-
-  describe('decryptLanguageTemplate', () => {
-    it('should include merchantCity as undefined when lean=false and city absent', () => {
-      expect(decryptor.decryptLanguageTemplate('0002en0107shop vn', {lean: false})).toEqual({
-        preference: 'en',
-        merchantName: 'shop vn',
-        merchantCity: undefined,
-      });
-    });
-
-    it('should return language template', () => {
-      expect(decryptor.decryptLanguageTemplate('0002en0107shop vn0205Hanoi3')).toEqual({
+    it('decryptLanguageTemplate', () => {
+      expect(decryptor.decryptLanguageTemplate('0002en0107shop vn0205Hanoi')).toEqual({
         preference: 'en',
         merchantName: 'shop vn',
         merchantCity: 'Hanoi',
       });
-
-      expect(decryptor.decryptLanguageTemplate('0002en0107shop vn0305Hanoi')).toEqual({
-        preference: 'en',
-        merchantName: 'shop vn',
-      });
-    });
-    it('should throw error', () => {
-      try {
-        decryptor.decryptLanguageTemplate('0107shop vn0205Hanoi');
-      } catch (err) {
-        expect(err.message).toEqual('preference in Language Template is required.');
-      }
-
-      try {
-        decryptor.decryptLanguageTemplate('0002en0305Hanoi');
-      } catch (err) {
-        expect(err.message).toEqual('merchant name in Language Template is required.');
-      }
-    });
-  });
-
-  describe('decryptAdditionalData', () => {
-    it('should return only present fields when lean=true (default)', () => {
-      expect(decryptor.decryptAdditionalData('0107B123456')).toEqual({
-        billNumber: 'B123456',
-      });
     });
 
-    it('should return all fields including undefined when lean=false', () => {
-      expect(decryptor.decryptAdditionalData('0107B123456', {lean: false})).toEqual({
-        billNumber: 'B123456',
-        mobileNumber: undefined,
-        storeLabel: undefined,
-        loyaltyNumber: undefined,
-        referenceLabel: undefined,
-        customerLabel: undefined,
-        terminalLabel: undefined,
-        purposeOfTxn: undefined,
-        additionalConsumerDataReq: undefined,
-      });
+    it('decryptAdditionalData', () => {
+      expect(decryptor.decryptAdditionalData('0107B123456')).toEqual({billNumber: 'B123456'});
     });
 
-    it('should return value', () => {
-      expect(
-        decryptor.decryptAdditionalData(
-          '0106B12345021003900000010307NPS68690402100506123456060312307060011220809pay a box0901A1003abc1',
-        ),
-      ).toEqual({
-        billNumber: 'B12345',
-        mobileNumber: '0390000001',
-        storeLabel: 'NPS6869',
-        loyaltyNumber: '10',
-        referenceLabel: '123456',
-        customerLabel: '123',
-        terminalLabel: '001122',
-        purposeOfTxn: 'pay a box',
-        additionalConsumerDataReq: 'A',
-      });
-    });
-  });
-
-  describe('validateQrItem', () => {
-    it('should be throw by invalid length of value', () => {
-      try {
-        decryptor.validateQrItem('hanoi', 10, 'merchant city', {
-          required: false,
-          maxLength: 15,
-          customValidate: isANS,
-        });
-      } catch (err) {
-        expect(err.message).toEqual(
-          'Length of merchant city is not equal to defined length in QR string.',
-        );
-      }
-    });
-    it('should be throw error by value is empty and field is required', () => {
-      try {
-        decryptor.validateQrItem('', 10, 'merchant ID', {
-          required: true,
-          maxLength: 19,
-          customValidate: isANS,
-        });
-      } catch (err) {
-        expect(err.message).toEqual('Field merchant ID in QR string is required.');
-      }
-    });
-
-    it('should be throw error by value length greater than max length', () => {
-      try {
-        decryptor.validateQrItem('123435564453323423423', 21, 'merchant ID', {
-          required: true,
-          maxLength: 19,
-          customValidate: isANS,
-        });
-      } catch (err) {
-        expect(err.message).toEqual(
-          'Length of merchant ID in QR string must be less than or equal to 19.',
-        );
-      }
-    });
-    it('should be throw error by value length not equals to fixed length', () => {
-      try {
-        decryptor.validateQrItem('70', 2, 'currency code', {
-          required: true,
-          fixedLength: 3,
-          customValidate: isNumeric,
-        });
-      } catch (err) {
-        expect(err.message).toEqual('Length of currency code in QR string must be equal to 3.');
-      }
-    });
-    it('should be throw error by value not passed custom validator', () => {
-      try {
+    it('validateQrItem', () => {
+      expect(() =>
         decryptor.validateQrItem('VN0', 3, 'currency code', {
-          required: true,
           fixedLength: 3,
           customValidate: isNumeric,
-        });
-      } catch (err) {
-        expect(err.message).toEqual('Value of currency code is invalid');
-      }
-    });
-  });
-
-  describe('readQrItem', () => {
-    it('should use default required=false when required is not provided', () => {
-      // Exercises the `required = false` default value branch (line 207)
-      const qrItem = decryptor.readQrItem({
-        fieldId: VietQrFieldID.POSTAL_CODE,
-        fieldName: 'postal code',
-        rawValue: '010501112', // doesn't start with '61'
-        // required not passed — defaults to false → should return without throwing
-      });
-      expect(qrItem).toEqual({
-        fieldId: VietQrFieldID.POSTAL_CODE,
-        nextRawValue: '010501112',
-      });
+        }),
+      ).toThrow('Value of currency code is invalid');
     });
 
-    it('should throw error by string not start with id', () => {
-      try {
+    it('readQrItem', () => {
+      expect(
         decryptor.readQrItem({
           fieldId: VietQrFieldID.VERSION,
           fieldName: VietQRFieldName.VERSION,
-          rawValue: '010201',
+          rawValue: '0002015802VN',
           required: true,
-        });
-      } catch (err) {
-        expect(err.message).toEqual('Field version in QR string must be start with 00.');
-      }
-    });
-    it('should return object without value', () => {
-      const qrItem = decryptor.readQrItem({
-        fieldId: VietQrFieldID.POSTAL_CODE,
-        fieldName: VietQRFieldName.POSTAL_CODE,
-        rawValue: '010501112',
-        required: false,
+        }),
+      ).toEqual({
+        fieldId: '00',
+        fieldName: 'version',
+        value: '01',
+        length: 2,
+        nextRawValue: '5802VN',
       });
-      expect(qrItem).toEqual({
-        fieldId: VietQrFieldID.POSTAL_CODE,
-        nextRawValue: '010501112',
-      });
-    });
-    it('should throw error by wrong length', () => {
-      try {
+      expect(() =>
         decryptor.readQrItem({
           fieldId: VietQrFieldID.POSTAL_CODE,
           fieldName: VietQRFieldName.POSTAL_CODE,
           rawValue: '61a501112',
-          required: false,
-        });
-      } catch (err) {
-        expect(err.message).toEqual('Length of postal code in QR string is invalid.');
-      }
-    });
-  });
-  describe('ignoreUnknownQrItem', () => {
-    it('should throw error by defined length of field is invalid', () => {
-      try {
-        decryptor.ignoreUnknownQrItem('781a00', '');
-      } catch (err) {
-        expect(err.message).toEqual('Length of unknown field ID 78 of QR is invalid.');
-      }
+        }),
+      ).toThrow('Length of postal code in QR string is invalid.');
     });
 
-    it('should include nested field name in error message when context is provided', () => {
-      try {
-        decryptor.ignoreUnknownQrItem('781a00', 'Additional Data');
-      } catch (err) {
-        expect(err.message).toEqual(
-          'Length of unknown field ID 78 in Additional Data field of QR is invalid.',
-        );
-      }
+    it('decryptQrItem', () => {
+      expect(
+        decryptor.decryptQrItem(
+          '010501234',
+          VietQrFieldID.POSTAL_CODE,
+          VietQRFieldName.POSTAL_CODE,
+          {
+            required: false,
+            customValidate: isANS,
+          },
+        ),
+      ).toEqual({fieldId: VietQrFieldID.POSTAL_CODE, nextRawValue: '010501234'});
     });
-  });
 
-  describe('decryptQrItem', () => {
-    it('should return object without value field', () => {
-      const qrItem = decryptor.decryptQrItem(
-        '010501234',
-        VietQrFieldID.POSTAL_CODE,
-        VietQRFieldName.POSTAL_CODE,
-        {
-          required: false,
-          customValidate: isANS,
-        },
+    it('ignoreUnknownQrItem', () => {
+      expect(decryptor.ignoreUnknownQrItem('7803abc5802VN', '')).toEqual('5802VN');
+      expect(() => decryptor.ignoreUnknownQrItem('781a00', 'Additional Data')).toThrow(
+        'Length of unknown field ID 78 in Additional Data field of QR is invalid.',
       );
-      expect(qrItem).toEqual({
-        fieldId: VietQrFieldID.POSTAL_CODE,
-        nextRawValue: '010501234',
-      });
     });
   });
 

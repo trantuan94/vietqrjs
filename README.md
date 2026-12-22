@@ -31,6 +31,19 @@ MoMo Wallet transfer QR code:
 </p>
 
 ## Change Logs:
+### <b>v2.1.0</b>
+#### Deprecated in `VietQrV1Decryptor` (removed in v3.0.0)
+Its interface is `decrypt()` and `isValidChecksum()`. These internal steps of `decrypt()` still work, but are deprecated:
+`readQrItem`, `validateQrItem`, `decryptQrItem`, `decryptMerchantAccInfo`, `decryptBeneficiaryOrg`, `decryptLanguageTemplate`, `decryptAdditionalData`, `ignoreUnknownQrItem` — read the same data from the result of `decrypt()` instead. The types `IDecryptorElement`, `IDecryptorOptions` and `IDecryptedQrItem` are deprecated with them.
+
+#### Fixes
+- `decrypt()` now requires the string to end in the CRC item (`6304` + 4 hex digits), as `isValidChecksum()` always did. A string whose last 4 characters merely matched the CRC was accepted before.
+- `build()` now throws when a field's value is longer than 99 characters. It used to write a 3-digit length, producing a QR string no reader could parse.
+
+#### Internal
+- One TLV codec (`src/tlv/`) encodes and decodes every `{id}{length}{value}` item and the CRC frame, for both the builder and the decryptor.
+- Every error message `decrypt()` throws is unchanged.
+
 ### <b>v2.0.0</b> — Breaking Changes
 #### Removed deprecated methods from `VietQRV1Builder`
 The following methods were deprecated in v1.1.2 and have been **removed** in v2.0.0:
