@@ -4,7 +4,8 @@
   "description": "Package support generate or decode VietQR code",
   "main": "dist/index.js",
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json --incremental false",
+    "prepublishOnly": "npm run build && npm test",
     "format-all": "prettier --write \"src/**/*.ts\"",
     "format": "pretty-quick --staged --pattern \"**/*.*(ts|tsx|json)\"",
     "test": "jest",
