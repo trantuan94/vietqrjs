@@ -4,15 +4,19 @@
   "description": "Package support generate or decode VietQR code",
   "main": "dist/index.js",
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json --incremental false",
+    "prepublishOnly": "npm run build && npm test",
     "format-all": "prettier --write \"src/**/*.ts\"",
     "format": "pretty-quick --staged --pattern \"**/*.*(ts|tsx|json)\"",
     "test": "jest",
     "test:cov": "jest --coverage",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
-    "release:patch": "npm version patch && npm publish --access public",
-    "release:minor": "npm version minor && npm publish --access public",
-    "release:major": "npm version major && npm publish --access public"
+    "lint:check": "eslint \"src/**/*.ts\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "mutate": "stryker run",
+    "release:patch": "npm version patch && git push --follow-tags",
+    "release:minor": "npm version minor && git push --follow-tags",
+    "release:major": "npm version major && git push --follow-tags"
   },
   "keywords": [
     "VietQR",
@@ -23,6 +27,8 @@
   "author": "Tuan Tran",
   "license": "MIT",
   "devDependencies": {
+    "@stryker-mutator/core": "^10.2.0",
+    "@stryker-mutator/jest-runner": "^10.2.0",
     "@types/jest": "^30.0.0",
     "@types/node": "^25.6.0",
     "@typescript-eslint/eslint-plugin": "^8.55.0",
