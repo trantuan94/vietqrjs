@@ -176,4 +176,4 @@ ISO country and currency codes are tables in `src/constants/iso.constants.ts`, n
 
 Publishing is CI's (see CI and releases): a `release/x.y.z` branch from `develop` bumps the version (`npm version x.y.z --no-git-tag-version`), merges into `master` by pull request, and the tag `vx.y.z` on that merge commit runs `release.yml`. Then bring the bump back to `develop` with a pull request from `master`. `npm run release:patch|minor|major` does the bump and tag push in one step, on `master`.
 
-Husky pre-commit hook runs `pretty-quick --staged` automatically.
+There is no pre-commit hook: `npm run format` (pretty-quick on the staged files) is run by hand, and CI's `lint:check` fails on unformatted code.
