@@ -20,7 +20,11 @@ src/
 │   └── banks.constants.ts            59 Vietnamese banks with BIN codes
 ├── interfaces/
 │   ├── vietqrbuilder.interface.ts    Builder input/option types
-│   └── vietqrdecryptor.interface.ts  Decryptor element/result types
+│   └── vietqrdecryptor.interface.ts  Decryptor options type
+├── schema/
+│   ├── vietqr-v1.fields.ts           Every VietQR v1 field, declared once: id, key, length, validator, presence
+│   ├── vietqr-v1.ts                  encodeVietQr / decodeVietQr — generic walks over the field table
+│   └── vietqr-v1.spec.ts             Round trip + every rule in both directions
 ├── tlv/
 │   ├── tlv.ts                        TLV codec: {id}{len}{value} items + the 6304/CRC frame, both directions
 │   └── tlv.spec.ts
@@ -101,13 +105,15 @@ All public symbols are re-exported from `src/index.ts`:
 
 **Constants:** `DEFAULT_CURRENCY` (704/VND), `DEFAULT_COUNTRY_CODE` ('VN'), `DEFAULT_VIETQR_LOGO`, `Banks` (array of 59 bank records)
 
-**Interfaces:** `IVietQrDataV1`, `IMerchantAccountInfo`, `IBeneficiaryOrganiation`, `IAdditionalData`, `ILanguageTemplate`, `IBasicVietQrData`, `IGenerateQROptions`, `IDecryptedQrDataOptions`, `IDecryptedQrItem`, `IDecryptorElement`, `IDecryptorOptions`
+**Interfaces:** `IVietQrDataV1`, `IMerchantAccountInfo`, `IBeneficiaryOrganiation`, `IAdditionalData`, `ILanguageTemplate`, `IBasicVietQrData`, `IGenerateQROptions`, `IDecryptedQrDataOptions`
 
-**Utils and the TLV codec are internal** — not re-exported from the package entry.
+**Utils, the schema and the TLV codec are internal** — not re-exported from the package entry.
 
-**All TLV and CRC handling goes through `src/tlv/tlv.ts`** — the builder encodes with `encodeItem`/`frame`, the decryptor decodes with `decodeItems`/`unframe`. The codec knows nothing about VietQR fields; which fields exist and their rules stay with the builder and decryptor.
+**Every VietQR field is declared once, in `src/schema/vietqr-v1.fields.ts`.** `encodeVietQr` (the builder's `build()`) and `decodeVietQr` (the decryptor's `decrypt()`) walk that table, so a field or rule is added or changed there and nowhere else, and it applies in both directions. Both sit on `src/tlv/tlv.ts`, which owns `{id}{len}{value}` and the `6304`/CRC frame and knows nothing about VietQR fields.
 
-**`VietQrV1Decryptor`'s interface is `decrypt` + `isValidChecksum`.** Its other public methods are `@deprecated` wrappers kept until v3.0.0; test through `decrypt()`, not through them. Error messages are part of the contract (users match on them) — keep them verbatim.
+**One rule, one message, in both directions.** The builder throws the message `decrypt()` gives for the same rule. Error messages are part of the contract (users match on them) — keep them verbatim; `vietqr-v1.spec.ts` asserts each rule from both sides.
+
+**`VietQrV1Decryptor`'s interface is `decrypt` + `isValidChecksum`.** Test through it and the builder, not through the schema's internals.
 
 ## QR String Format (EMVCo/VietQR)
 
