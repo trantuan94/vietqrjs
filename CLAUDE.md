@@ -21,8 +21,11 @@ src/
 ├── interfaces/
 │   ├── vietqrbuilder.interface.ts    Builder input/option types
 │   └── vietqrdecryptor.interface.ts  Decryptor element/result types
+├── tlv/
+│   ├── tlv.ts                        TLV codec: {id}{len}{value} items + the 6304/CRC frame, both directions
+│   └── tlv.spec.ts
 └── utils/
-    ├── index.ts                      CRC-16, validators, QR image creation
+    ├── index.ts                      Value validators, QR image creation
     └── index.spec.ts
 ```
 
@@ -87,7 +90,11 @@ All public symbols are re-exported from `src/index.ts`:
 
 **Interfaces:** `IVietQrDataV1`, `IMerchantAccountInfo`, `IBeneficiaryOrganiation`, `IAdditionalData`, `ILanguageTemplate`, `IBasicVietQrData`, `IGenerateQROptions`, `IDecryptedQrDataOptions`, `IDecryptedQrItem`, `IDecryptorElement`, `IDecryptorOptions`
 
-**Utils are internal** — not re-exported from the package entry.
+**Utils and the TLV codec are internal** — not re-exported from the package entry.
+
+**All TLV and CRC handling goes through `src/tlv/tlv.ts`** — the builder encodes with `encodeItem`/`frame`, the decryptor decodes with `decodeItems`/`unframe`. The codec knows nothing about VietQR fields; which fields exist and their rules stay with the builder and decryptor.
+
+**`VietQrV1Decryptor`'s interface is `decrypt` + `isValidChecksum`.** Its other public methods are `@deprecated` wrappers kept until v3.0.0; test through `decrypt()`, not through them. Error messages are part of the contract (users match on them) — keep them verbatim.
 
 ## QR String Format (EMVCo/VietQR)
 

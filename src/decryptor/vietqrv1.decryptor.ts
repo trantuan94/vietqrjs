@@ -32,8 +32,8 @@ import {
   isNumeric,
   isServiceCode,
   isTipOrConvenienceIndicator,
-  isValidChecksum,
 } from '../utils';
+import {decodeItems, readItem, TlvLengthError, unframe} from '../tlv/tlv';
 
 type FieldConfig = {
   fieldName: string;
@@ -115,10 +115,6 @@ const TOP_LEVEL_FIELD_CONFIG: Record<string, FieldConfig> = {
     maxLength: 99,
     customValidate: isANS,
   },
-  [VietQrFieldID.CRC_CODE]: {
-    fieldName: VietQRFieldName.CRC_CODE,
-    fixedLength: 4,
-  },
 };
 
 const MERCHANT_ACC_INFO_FIELD_CONFIG: Record<string, FieldConfig> = {
@@ -199,134 +195,253 @@ const ADDITIONAL_DATA_FIELD_CONFIG: Record<string, FieldConfig> = {
   ),
 };
 
-export class VietQrV1Decryptor {
-  readQrItem({
+function validateItem(
+  value: string,
+  length: number,
+  fieldName: string,
+  options: IDecryptorOptions,
+): void {
+  const {required = true, maxLength, fixedLength, customValidate} = options;
+  if (!value && required) {
+    throw new Error(`Field ${fieldName} in QR string is required.`);
+  }
+  if (value && value.length !== length) {
+    throw new Error(`Length of ${fieldName} is not equal to defined length in QR string.`);
+  }
+  if (maxLength && maxLength < length) {
+    throw new Error(
+      `Length of ${fieldName} in QR string must be less than or equal to ${maxLength}.`,
+    );
+  }
+  if (fixedLength && fixedLength !== length) {
+    throw new Error(`Length of ${fieldName} in QR string must be equal to ${fixedLength}.`);
+  }
+  if (customValidate && !customValidate(value)) {
+    throw new Error(`Value of ${fieldName} is invalid`);
+  }
+}
+
+function knownLengthError(fieldName: string): Error {
+  return new Error(`Length of ${fieldName} in QR string is invalid.`);
+}
+
+function unknownLengthError(fieldId: string, contextName: string): Error {
+  return new Error(
+    `Length of unknown field ID ${fieldId}${
+      contextName ? ' in ' + contextName + ' field' : ''
+    } of QR is invalid.`,
+  );
+}
+
+/** Reads the item `fieldId` at the head of `rawValue`, if it is there. */
+function readExpectedItem({
+  fieldId,
+  fieldName,
+  rawValue,
+  required = false,
+}: IDecryptorElement): IDecryptedQrItem {
+  const isStartWithId = rawValue.startsWith(fieldId);
+  if (!isStartWithId && required) {
+    throw new Error(`Field ${fieldName} in QR string must be start with ${fieldId}.`);
+  }
+  if (!isStartWithId) {
+    return {fieldId, nextRawValue: rawValue};
+  }
+  try {
+    const {value, length, rest} = readItem(rawValue);
+    return {fieldId, fieldName, value, length, nextRawValue: rest};
+  } catch (err) {
+    if (err instanceof TlvLengthError) throw knownLengthError(fieldName);
+    throw err;
+  }
+}
+
+function decodeExpectedItem(
+  rawValue: string,
+  fieldId: string,
+  fieldName: string,
+  options: IDecryptorOptions,
+): IDecryptedQrItem {
+  const {required = true} = options;
+  const {value, length, nextRawValue} = readExpectedItem({
     fieldId,
     fieldName,
     rawValue,
-    required = false,
-  }: IDecryptorElement): IDecryptedQrItem {
-    const isStartWithId = rawValue.startsWith(fieldId);
-    if (!isStartWithId && required) {
-      throw new Error(`Field ${fieldName} in QR string must be start with ${fieldId}.`);
-    }
-    if (!isStartWithId) {
-      return {
-        fieldId,
-        nextRawValue: rawValue,
+    required,
+  });
+  if (nextRawValue === rawValue) {
+    return {fieldId, nextRawValue};
+  }
+  validateItem(value as string, length as number, fieldName, options);
+  return {fieldId, fieldName, length, value, nextRawValue};
+}
+
+/**
+ * Decodes and validates every item of one level against its configuration,
+ * in input order; an id the configuration does not know is skipped.
+ */
+function parseFields(
+  rawStr: string,
+  fieldConfig: Record<string, FieldConfig>,
+  contextName: string,
+): Record<string, IDecryptedQrItem> {
+  const result: Record<string, IDecryptedQrItem> = {};
+  try {
+    for (const item of decodeItems(rawStr)) {
+      const config = fieldConfig[item.id];
+      if (!config) continue;
+      validateItem(item.value, item.length, config.fieldName, config);
+      result[item.id] = {
+        fieldId: item.id,
+        fieldName: config.fieldName,
+        length: item.length,
+        value: item.value,
+        nextRawValue: '',
       };
     }
-    const length = Number(rawValue.substring(2, 4));
-    if (Number.isNaN(length) || length <= 0) {
-      throw new Error(`Length of ${fieldName} in QR string is invalid.`);
+  } catch (err) {
+    if (err instanceof TlvLengthError) {
+      const config = fieldConfig[err.id];
+      throw config ? knownLengthError(config.fieldName) : unknownLengthError(err.id, contextName);
     }
-    const value = rawValue.substring(4, 4 + length);
-
-    return {
-      fieldId,
-      fieldName,
-      value,
-      length,
-      nextRawValue: rawValue.substring(4 + length),
-    };
+    throw err;
   }
+  return result;
+}
 
-  public validateQrItem(
-    value: string,
-    length: number,
-    fieldName: string,
-    options: IDecryptorOptions,
-  ) {
-    const {required = true, maxLength, fixedLength, customValidate} = options;
-    if (!value && required) {
-      throw new Error(`Field ${fieldName} in QR string is required.`);
-    }
-    if (value && value.length !== length) {
-      throw new Error(`Length of ${fieldName} is not equal to defined length in QR string.`);
-    }
-    if (maxLength && maxLength < length) {
-      throw new Error(
-        `Length of ${fieldName} in QR string must be less than or equal to ${maxLength}.`,
-      );
-    }
-    if (fixedLength && fixedLength !== length) {
-      throw new Error(`Length of ${fieldName} in QR string must be equal to ${fixedLength}.`);
-    }
-    if (customValidate && !customValidate(value)) {
-      throw new Error(`Value of ${fieldName} is invalid`);
-    }
+function decodeBeneficiaryOrg(rawStr: string): IBeneficiaryOrganiation {
+  const fields = parseFields(rawStr, BENEFICIARY_ORG_FIELD_CONFIG, 'Benificiary Organization');
+  const acquirerId = fields[BeneficaryOrganizationFieldID.ACQUIER_ID];
+  const merchantId = fields[BeneficaryOrganizationFieldID.MERCHANT_ID];
+
+  if (!acquirerId?.value) {
+    throw new Error(
+      `Field ${BeneficaryOrganizationFieldName.ACQUIER_ID} in Benificiary Organization is required.`,
+    );
   }
-
-  decryptQrItem(
-    rawValue: string,
-    fieldId: string,
-    fieldName: string,
-    options: IDecryptorOptions,
-  ): IDecryptedQrItem {
-    const {required = true} = options;
-    const {value, length, nextRawValue} = this.readQrItem({
-      fieldId,
-      fieldName,
-      rawValue,
-      required,
-    });
-    if (nextRawValue === rawValue) {
-      return {
-        fieldId,
-        nextRawValue,
-      };
-    }
-    this.validateQrItem(value as string, length as number, fieldName, options);
-
-    return {
-      fieldId,
-      fieldName,
-      length,
-      value,
-      nextRawValue,
-    };
+  if (!merchantId?.value) {
+    throw new Error(
+      `Field ${BeneficaryOrganizationFieldName.MERCHANT_ID} in Benificiary Organization is required.`,
+    );
   }
+  return {
+    acquierId: acquirerId.value,
+    merchantId: merchantId.value,
+  };
+}
 
-  private decryptFieldByConfig(
-    rawValue: string,
-    fieldId: string,
-    config: FieldConfig,
-  ): IDecryptedQrItem {
-    return this.decryptQrItem(rawValue, fieldId, config.fieldName, {
-      fixedLength: config.fixedLength,
-      maxLength: config.maxLength,
-      required: config.required,
-      customValidate: config.customValidate,
-    });
+function decodeMerchantAccInfo(rawStr: string): IMerchantAccountInfo {
+  const fields = parseFields(
+    rawStr,
+    MERCHANT_ACC_INFO_FIELD_CONFIG,
+    'Merchant Account Information',
+  );
+  const decryptedGUID = fields[MerchantAccInfoFieldID.GUID];
+  const beneficiaryOrg = fields[MerchantAccInfoFieldID.BENEFICIARY_ORGANIZATION];
+  const decryptedServiceCode = fields[MerchantAccInfoFieldID.SERVICE_CODE];
+
+  if (!decryptedGUID?.value) {
+    throw new Error(
+      `${MerchantAccInfoFieldName.GUID} in Merchant Account Information is required.`,
+    );
   }
-
-  private parseFields(
-    rawStr: string,
-    fieldConfig: Record<string, FieldConfig>,
-    contextName: string,
-  ): Record<string, IDecryptedQrItem> {
-    const result: Record<string, IDecryptedQrItem> = {};
-    let nextRawStr = rawStr;
-    while (nextRawStr) {
-      const fieldId = nextRawStr.substring(0, 2);
-      if (fieldId.length < 2) break;
-      const config = fieldConfig[fieldId];
-      if (config) {
-        const item = this.decryptFieldByConfig(nextRawStr, fieldId, config);
-        result[fieldId] = item;
-        nextRawStr = item.nextRawValue;
-      } else {
-        nextRawStr = this.ignoreUnknownQrItem(nextRawStr, contextName);
-      }
-    }
-    return result;
+  if (!beneficiaryOrg?.value) {
+    throw new Error(
+      `${MerchantAccInfoFieldName.BENEFICIARY_ORGANIZATION} in Merchant Account Information is required.`,
+    );
   }
+  return {
+    guid: decryptedGUID.value,
+    beneficiaryOrg: decodeBeneficiaryOrg(beneficiaryOrg.value),
+    serviceCode: decryptedServiceCode?.value as ServiceCode,
+  };
+}
 
+function decodeLanguageTemplate(
+  rawStr: string,
+  options?: IDecryptedQrDataOptions,
+): ILanguageTemplate {
+  const fields = parseFields(
+    rawStr,
+    LANGUAGE_TEMPLATE_FIELD_CONFIG,
+    'Merchant Information Language Template',
+  );
+  const decryptedPreference = fields[LanguageTemplateFieldID.LANGUAGE_PREFERENCE];
+  const decryptedMerchantName = fields[LanguageTemplateFieldID.ALTERNATE_MERCHANT_NAME];
+  const decryptedMerchantCity = fields[LanguageTemplateFieldID.ALTERNATE_MERCHANT_CITY];
+
+  if (!decryptedPreference?.value) {
+    throw new Error(
+      `${LanguageTemplateFieldName.LANGUAGE_PREFERENCE} in Language Template is required.`,
+    );
+  }
+  if (!decryptedMerchantName?.value) {
+    throw new Error(
+      `${LanguageTemplateFieldName.ALTERNATE_MERCHANT_NAME} in Language Template is required.`,
+    );
+  }
+  const {lean = true} = options || {};
+
+  return {
+    preference: decryptedPreference.value,
+    merchantName: decryptedMerchantName.value,
+    ...((!lean || (decryptedMerchantCity?.value && lean)) && {
+      merchantCity: decryptedMerchantCity?.value,
+    }),
+  };
+}
+
+function decodeAdditionalData(rawStr: string, options?: IDecryptedQrDataOptions): IAdditionalData {
+  const fields = parseFields(rawStr, ADDITIONAL_DATA_FIELD_CONFIG, 'Additional Data');
+  const billNumber = fields[AdditionalDataFieldID.BILL_NUMBER];
+  const mobileNumber = fields[AdditionalDataFieldID.MOBILE_NUMBER];
+  const storeLabel = fields[AdditionalDataFieldID.STORE_LABEL];
+  const loyaltyNumber = fields[AdditionalDataFieldID.LOYALTY_NUMBER];
+  const referenceLabel = fields[AdditionalDataFieldID.REFERENCE_LABEL];
+  const customerLabel = fields[AdditionalDataFieldID.CUSTOMER_LABEL];
+  const terminalLabel = fields[AdditionalDataFieldID.TERMINAL_LABEL];
+  const purposeOfTxn = fields[AdditionalDataFieldID.PURPOSE_OF_TRANSACTION];
+  const additionalConsumerDataReq = fields[AdditionalDataFieldID.ADDITIONAL_CONSUMER_DATA_REQUEST];
+  const {lean = true} = options || {};
+
+  return {
+    ...((!lean || (billNumber?.value && lean)) && {
+      billNumber: billNumber?.value,
+    }),
+    ...((!lean || (mobileNumber?.value && lean)) && {
+      mobileNumber: mobileNumber?.value,
+    }),
+    ...((!lean || (storeLabel?.value && lean)) && {
+      storeLabel: storeLabel?.value,
+    }),
+    ...((!lean || (loyaltyNumber?.value && lean)) && {
+      loyaltyNumber: loyaltyNumber?.value,
+    }),
+    ...((!lean || (referenceLabel?.value && lean)) && {
+      referenceLabel: referenceLabel?.value,
+    }),
+    ...((!lean || (customerLabel?.value && lean)) && {
+      customerLabel: customerLabel?.value,
+    }),
+    ...((!lean || (terminalLabel?.value && lean)) && {
+      terminalLabel: terminalLabel?.value,
+    }),
+    ...((!lean || (purposeOfTxn?.value && lean)) && {
+      purposeOfTxn: purposeOfTxn?.value,
+    }),
+    ...((!lean || (additionalConsumerDataReq?.value && lean)) && {
+      additionalConsumerDataReq: additionalConsumerDataReq?.value,
+    }),
+  };
+}
+
+export class VietQrV1Decryptor {
+  /**
+   * Whether the string ends in the CRC item (`6304` + 4 hex digits) and that
+   * CRC matches everything before it.
+   */
   isValidChecksum(qrString: string): boolean {
-    if (!/6304[0-9A-Fa-f]{4}$/.test(qrString)) {
-      return false;
-    }
-    return isValidChecksum(qrString);
+    return unframe(qrString) !== undefined;
   }
 
   /**
@@ -336,11 +451,13 @@ export class VietQrV1Decryptor {
    * @returns IVietQrDataV1
    */
   decrypt(qrString: string, options?: IDecryptedQrDataOptions): IVietQrDataV1 {
-    if (!isValidChecksum(qrString)) {
+    const framed = unframe(qrString);
+    if (!framed) {
       throw new Error('QR string has invalid Cyclic Redundency checksum.');
     }
-    const version = this.decryptQrItem(
-      qrString.substring(0, 6),
+    const {payload, crc} = framed;
+    const version = decodeExpectedItem(
+      payload.substring(0, 6),
       VietQrFieldID.VERSION,
       VietQRFieldName.VERSION,
       {
@@ -348,7 +465,7 @@ export class VietQrV1Decryptor {
         customValidate: isNumeric,
       },
     );
-    const fields = this.parseFields(qrString.substring(6), TOP_LEVEL_FIELD_CONFIG, '');
+    const fields = parseFields(payload.substring(6), TOP_LEVEL_FIELD_CONFIG, '');
 
     const initialMethod = fields[VietQrFieldID.INITIAL_METHOD];
     const merchantAccountInfo = fields[VietQrFieldID.MERCHANT_ACCOUNT_INFO];
@@ -364,7 +481,6 @@ export class VietQrV1Decryptor {
     const postalCode = fields[VietQrFieldID.POSTAL_CODE];
     const additionalData = fields[VietQrFieldID.ADDITIONAL_DATA];
     const languageTemplate = fields[VietQrFieldID.LANGUAGE_TEMPLATE];
-    const crcChecksum = fields[VietQrFieldID.CRC_CODE];
 
     if (!initialMethod?.value) {
       throw new Error(`Field ${VietQRFieldName.INITIAL_METHOD} in QR is required.`);
@@ -391,14 +507,14 @@ export class VietQrV1Decryptor {
       throw new Error(`${VietQRFieldName.CONVENIENCE_FEE_FIXED} in QR is required.`);
     }
 
-    const decryptedMerchantAccInfo = this.decryptMerchantAccInfo(merchantAccountInfo.value);
+    const decryptedMerchantAccInfo = decodeMerchantAccInfo(merchantAccountInfo.value);
 
     const decryptedLanguageTemplate: ILanguageTemplate | undefined = languageTemplate?.value
-      ? this.decryptLanguageTemplate(languageTemplate.value, options)
+      ? decodeLanguageTemplate(languageTemplate.value, options)
       : undefined;
 
     const decryptedAdditionalData: IAdditionalData | undefined = additionalData?.value
-      ? this.decryptAdditionalData(additionalData.value, options)
+      ? decodeAdditionalData(additionalData.value, options)
       : undefined;
     const {lean = true} = options || {};
 
@@ -436,149 +552,62 @@ export class VietQrV1Decryptor {
       ...((!lean || (decryptedLanguageTemplate && lean)) && {
         languageTemplate: decryptedLanguageTemplate,
       }),
-      crcCode: crcChecksum?.value,
+      crcCode: crc,
     };
   }
 
+  /** @deprecated Internal step of {@link decrypt}; removed in v3.0.0. */
+  readQrItem(element: IDecryptorElement): IDecryptedQrItem {
+    return readExpectedItem(element);
+  }
+
+  /** @deprecated Internal step of {@link decrypt}; removed in v3.0.0. */
+  public validateQrItem(
+    value: string,
+    length: number,
+    fieldName: string,
+    options: IDecryptorOptions,
+  ): void {
+    validateItem(value, length, fieldName, options);
+  }
+
+  /** @deprecated Internal step of {@link decrypt}; removed in v3.0.0. */
+  decryptQrItem(
+    rawValue: string,
+    fieldId: string,
+    fieldName: string,
+    options: IDecryptorOptions,
+  ): IDecryptedQrItem {
+    return decodeExpectedItem(rawValue, fieldId, fieldName, options);
+  }
+
+  /** @deprecated Use {@link decrypt} and read `merchantAccInfo`; removed in v3.0.0. */
   decryptMerchantAccInfo(rawStr: string): IMerchantAccountInfo {
-    const fields = this.parseFields(
-      rawStr,
-      MERCHANT_ACC_INFO_FIELD_CONFIG,
-      'Merchant Account Information',
-    );
-    const decryptedGUID = fields[MerchantAccInfoFieldID.GUID];
-    const beneficiaryOrg = fields[MerchantAccInfoFieldID.BENEFICIARY_ORGANIZATION];
-    const decryptedServiceCode = fields[MerchantAccInfoFieldID.SERVICE_CODE];
-
-    if (!decryptedGUID?.value) {
-      throw new Error(
-        `${MerchantAccInfoFieldName.GUID} in Merchant Account Information is required.`,
-      );
-    }
-    if (!beneficiaryOrg?.value) {
-      throw new Error(
-        `${MerchantAccInfoFieldName.BENEFICIARY_ORGANIZATION} in Merchant Account Information is required.`,
-      );
-    }
-    const decryptedBeneficiaryOrg = this.decryptBeneficiaryOrg(beneficiaryOrg.value);
-    return {
-      guid: decryptedGUID.value,
-      beneficiaryOrg: decryptedBeneficiaryOrg,
-      serviceCode: decryptedServiceCode?.value as ServiceCode,
-    };
+    return decodeMerchantAccInfo(rawStr);
   }
 
+  /** @deprecated Use {@link decrypt} and read `merchantAccInfo.beneficiaryOrg`; removed in v3.0.0. */
   decryptBeneficiaryOrg(rawStr: string): IBeneficiaryOrganiation {
-    const fields = this.parseFields(
-      rawStr,
-      BENEFICIARY_ORG_FIELD_CONFIG,
-      'Benificiary Organization',
-    );
-    const acquirerId = fields[BeneficaryOrganizationFieldID.ACQUIER_ID];
-    const merchantId = fields[BeneficaryOrganizationFieldID.MERCHANT_ID];
-
-    if (!acquirerId?.value) {
-      throw new Error(
-        `Field ${BeneficaryOrganizationFieldName.ACQUIER_ID} in Benificiary Organization is required.`,
-      );
-    }
-    if (!merchantId?.value) {
-      throw new Error(
-        `Field ${BeneficaryOrganizationFieldName.MERCHANT_ID} in Benificiary Organization is required.`,
-      );
-    }
-    return {
-      acquierId: acquirerId.value,
-      merchantId: merchantId.value,
-    };
+    return decodeBeneficiaryOrg(rawStr);
   }
 
+  /** @deprecated Use {@link decrypt} and read `languageTemplate`; removed in v3.0.0. */
   decryptLanguageTemplate(rawStr: string, options?: IDecryptedQrDataOptions): ILanguageTemplate {
-    const fields = this.parseFields(
-      rawStr,
-      LANGUAGE_TEMPLATE_FIELD_CONFIG,
-      'Merchant Information Language Template',
-    );
-    const decryptedPreference = fields[LanguageTemplateFieldID.LANGUAGE_PREFERENCE];
-    const decryptedMerchantName = fields[LanguageTemplateFieldID.ALTERNATE_MERCHANT_NAME];
-    const decryptedMerchantCity = fields[LanguageTemplateFieldID.ALTERNATE_MERCHANT_CITY];
-
-    if (!decryptedPreference?.value) {
-      throw new Error(
-        `${LanguageTemplateFieldName.LANGUAGE_PREFERENCE} in Language Template is required.`,
-      );
-    }
-    if (!decryptedMerchantName?.value) {
-      throw new Error(
-        `${LanguageTemplateFieldName.ALTERNATE_MERCHANT_NAME} in Language Template is required.`,
-      );
-    }
-    const {lean = true} = options || {};
-
-    return {
-      preference: decryptedPreference.value,
-      merchantName: decryptedMerchantName.value,
-      ...((!lean || (decryptedMerchantCity?.value && lean)) && {
-        merchantCity: decryptedMerchantCity?.value,
-      }),
-    };
+    return decodeLanguageTemplate(rawStr, options);
   }
 
+  /** @deprecated Use {@link decrypt} and read `additionalData`; removed in v3.0.0. */
   decryptAdditionalData(rawStr: string, options?: IDecryptedQrDataOptions): IAdditionalData {
-    const fields = this.parseFields(rawStr, ADDITIONAL_DATA_FIELD_CONFIG, 'Additional Data');
-    const billNumber = fields[AdditionalDataFieldID.BILL_NUMBER];
-    const mobileNumber = fields[AdditionalDataFieldID.MOBILE_NUMBER];
-    const storeLabel = fields[AdditionalDataFieldID.STORE_LABEL];
-    const loyaltyNumber = fields[AdditionalDataFieldID.LOYALTY_NUMBER];
-    const referenceLabel = fields[AdditionalDataFieldID.REFERENCE_LABEL];
-    const customerLabel = fields[AdditionalDataFieldID.CUSTOMER_LABEL];
-    const terminalLabel = fields[AdditionalDataFieldID.TERMINAL_LABEL];
-    const purposeOfTxn = fields[AdditionalDataFieldID.PURPOSE_OF_TRANSACTION];
-    const additionalConsumerDataReq =
-      fields[AdditionalDataFieldID.ADDITIONAL_CONSUMER_DATA_REQUEST];
-    const {lean = true} = options || {};
-
-    return {
-      ...((!lean || (billNumber?.value && lean)) && {
-        billNumber: billNumber?.value,
-      }),
-      ...((!lean || (mobileNumber?.value && lean)) && {
-        mobileNumber: mobileNumber?.value,
-      }),
-      ...((!lean || (storeLabel?.value && lean)) && {
-        storeLabel: storeLabel?.value,
-      }),
-      ...((!lean || (loyaltyNumber?.value && lean)) && {
-        loyaltyNumber: loyaltyNumber?.value,
-      }),
-      ...((!lean || (referenceLabel?.value && lean)) && {
-        referenceLabel: referenceLabel?.value,
-      }),
-      ...((!lean || (customerLabel?.value && lean)) && {
-        customerLabel: customerLabel?.value,
-      }),
-      ...((!lean || (terminalLabel?.value && lean)) && {
-        terminalLabel: terminalLabel?.value,
-      }),
-      ...((!lean || (purposeOfTxn?.value && lean)) && {
-        purposeOfTxn: purposeOfTxn?.value,
-      }),
-      ...((!lean || (additionalConsumerDataReq?.value && lean)) && {
-        additionalConsumerDataReq: additionalConsumerDataReq?.value,
-      }),
-    };
+    return decodeAdditionalData(rawStr, options);
   }
 
+  /** @deprecated Internal step of {@link decrypt}; removed in v3.0.0. */
   ignoreUnknownQrItem(rawValue: string, nestedFieldName: string): string {
-    const fieldId = rawValue.substring(0, 2);
-    const length = Number(rawValue.substring(2, 4));
-    if (Number.isNaN(length) || length <= 0) {
-      throw new Error(
-        `Length of unknown field ID ${fieldId}${
-          nestedFieldName ? ' in ' + nestedFieldName + ' field' : ''
-        } of QR is invalid.`,
-      );
+    try {
+      return readItem(rawValue).rest;
+    } catch (err) {
+      if (err instanceof TlvLengthError) throw unknownLengthError(err.id, nestedFieldName);
+      throw err;
     }
-    return rawValue.substring(4 + length);
   }
 }
