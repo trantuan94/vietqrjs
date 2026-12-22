@@ -53,7 +53,7 @@ npm run release:patch / release:minor / release:major  # On master: bump, commit
 
 **Nothing blocks a merge** on this private repository (no branch protection on GitHub Free): before merging, check `gh pr checks <number>` shows both jobs passing.
 
-`.github/workflows/release.yml` publishes on a `v*` tag, by npm **trusted publishing** (OIDC, no token, with provenance). npmjs.com → vietqrjs → Settings → Trusted Publisher must name this repository and `release.yml`. The tag must equal `package.json`'s version; `prepublishOnly` builds and tests first. Never `npm publish` from a laptop.
+`.github/workflows/release.yml` publishes on a `v*` tag, by npm **trusted publishing** (OIDC, no token, with provenance). npmjs.com → vietqrjs → Settings → Trusted Publisher must name this repository and `release.yml`. The tag must equal `package.json`'s version and be on `master`. A read-only `package` job lints, typechecks, tests, builds and packs; only the `publish` job may mint the OIDC token, and it installs nothing — it publishes that tarball with `--ignore-scripts`. Actions there are pinned to commit SHAs and npm to an exact version: keep them pinned. A private repo on GitHub Free has no protected environments or tag rulesets, so anyone who can push a `v*` tag can publish. Never `npm publish` from a laptop.
 
 ## Key Classes
 
