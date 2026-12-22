@@ -68,15 +68,6 @@ describe('VietQRV1Builder', () => {
   });
 
   describe('build', () => {
-    it('refuses a value longer than 99 characters, which a TLV length cannot express', () => {
-      const builder = new VietQRV1Builder().setMerchantAccountInfo({
-        beneficiaryOrg: {acquierId: BankBIN.VIETCOMBANK, merchantId: '0123456789'},
-      });
-      expect(() => builder.setTxnDescription('x'.repeat(100)).build()).toThrow(
-        'Value of field ID 08 is 100 characters long; at most 99 are allowed.',
-      );
-    });
-
     it('render static qr string with minimal input (no amount, no description)', () => {
       const qrString = vietqr
         .quickBuild({

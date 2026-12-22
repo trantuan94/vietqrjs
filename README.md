@@ -31,6 +31,28 @@ MoMo Wallet transfer QR code:
 </p>
 
 ## Change Logs:
+### <b>v3.0.0</b> — Breaking Changes
+#### `build()` refuses what a VietQR reader would refuse
+The builder now applies the same field rules as the decryptor — one schema defines every field for both — and `build()` / `quickBuild()` throw, with the message `decrypt()` gives for that rule, instead of producing a string readers reject. Values that used to build and now throw include:
+
+| Value | Rule |
+|---|---|
+| A description (or any text field) with Vietnamese diacritics, e.g. `Thanh toán` | VietQR text is ANS: ASCII and Latin-1 only — strip the diacritics (`Thanh toan`) |
+| `txnDescription` / additional data field over 25 characters | at most 25 |
+| `merchantName` over 30, `merchantCity` / `postalCode` over 15 | at most 30 / 15 |
+| `acquierId` not 6 characters, `merchantId` over 19 | exactly 6 / at most 19 |
+| `merchantCategoryCode` not 4 digits | exactly 4 digits |
+| an amount with more than 2 decimals | at most 2 |
+| no beneficiary organization | required |
+
+#### Removed from `VietQrV1Decryptor` (deprecated in v2.1.0)
+`readQrItem`, `validateQrItem`, `decryptQrItem`, `decryptMerchantAccInfo`, `decryptBeneficiaryOrg`, `decryptLanguageTemplate`, `decryptAdditionalData`, `ignoreUnknownQrItem`, and the types `IDecryptorElement`, `IDecryptorOptions`, `IDecryptedQrItem`. Read the same data from the result of `decrypt()`.
+
+#### New
+- `setTipOrConvenienceIndicator(indicator, fee?)` sets fields 55–57, which the builder could not set before: a fixed fee for `FEE_FIXED`, a percentage for `FEE_PERCENTAGE`, none for `INPUT_TIP`.
+
+`decrypt()`'s results and error messages are unchanged, and the builder writes the same string for every input it accepts.
+
 ### <b>v2.1.0</b>
 #### Deprecated in `VietQrV1Decryptor` (removed in v3.0.0)
 Its interface is `decrypt()` and `isValidChecksum()`. These internal steps of `decrypt()` still work, but are deprecated:
@@ -204,6 +226,9 @@ interface IGenerateQROptions {
 - setTxnDescription(description: string): VietQRV1Builder;
 - setTxnAmount(amount: number): VietQRV1Builder;
 - setPostalCode(postalCode: string): VietQRV1Builder;
+- setTipOrConvenienceIndicator(indicator: TipOrConvenienceIndicatorType, fee?: string): VietQRV1Builder; // fields 55–57
+
+`build()` and `quickBuild()` throw on any value a VietQR reader would refuse (length, characters, required fields), with the same message `VietQrV1Decryptor.decrypt()` gives for it.
 ### Quick generate QR string
 
 Example:

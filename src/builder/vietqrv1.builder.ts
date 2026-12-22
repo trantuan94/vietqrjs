@@ -2,11 +2,6 @@ import {
   GUID,
   VietQrVersion,
   VietQrInitiateMethod,
-  VietQrFieldID,
-  MerchantAccInfoFieldID,
-  BeneficaryOrganizationFieldID,
-  AdditionalDataFieldID,
-  LanguageTemplateFieldID,
   ServiceCode,
   TipOrConvenienceIndicatorType,
   DEFAULT_CURRENCY,
@@ -21,7 +16,7 @@ import {
   IGenerateQROptions,
 } from '../interfaces/index';
 import {createQRCode} from '../utils';
-import {encodeItem, frame, TlvValue} from '../tlv/tlv';
+import {encodeVietQr} from '../schema/vietqr-v1';
 
 export class VietQRV1Builder {
   private data: IVietQrDataV1;
@@ -139,6 +134,27 @@ export class VietQRV1Builder {
     return this;
   }
 
+  /**
+   * Field 55, with the fee it calls for: an amount for `FEE_FIXED` (field 56),
+   * a percentage for `FEE_PERCENTAGE` (field 57), none for `INPUT_TIP`.
+   * Replaces any indicator and fee set before.
+   */
+  public setTipOrConvenienceIndicator(
+    indicator: TipOrConvenienceIndicatorType,
+    fee?: string,
+  ): VietQRV1Builder {
+    if (indicator === TipOrConvenienceIndicatorType.INPUT_TIP && fee !== undefined) {
+      throw new Error('A tip the customer enters (INPUT_TIP) takes no fee value.');
+    }
+    this.data.tipConvenienceIndicator = indicator;
+    this.data.convenienceFeeFixed =
+      indicator === TipOrConvenienceIndicatorType.FEE_FIXED ? fee : undefined;
+    this.data.convenienceFeePercentage =
+      indicator === TipOrConvenienceIndicatorType.FEE_PERCENTAGE ? fee : undefined;
+
+    return this;
+  }
+
   public setMerchantCategoryCode(mcc: string): VietQRV1Builder {
     this.data.merchantCategoryCode = mcc;
     return this;
@@ -177,24 +193,12 @@ export class VietQRV1Builder {
     return this.build();
   }
 
+  /**
+   * Encodes the data set so far. Throws, with the message the decryptor would
+   * give, on any value a VietQR reader would refuse.
+   */
   public build(): VietQRV1Builder {
-    const payload = [
-      this.genVersion(),
-      this.genInitMethod(),
-      this.genMerchantAccInfo(),
-      this.genCategoryCodeInfo(),
-      this.genCurrencyInfo(),
-      this.genAmountInfo(),
-      this.genTipOrConvenienceIndicatorInfo(),
-      this.genCountryCodeInfo(),
-      this.genMerchantNameInfo(),
-      this.genMerchantCityInfo(),
-      this.genPostalCodeInfo(),
-      this.genAdditionalData(),
-      this.genLanguageTemplateInfo(),
-    ].join('');
-
-    this.qrString = frame(payload);
+    this.qrString = encodeVietQr(this.data);
 
     return this;
   }
@@ -209,155 +213,5 @@ export class VietQRV1Builder {
     } catch (err) {
       console.error(err);
     }
-  }
-
-  private genBasicQrStringItem(fieldID: string, dt: TlvValue): string {
-    return encodeItem(fieldID, dt);
-  }
-
-  private genVersion() {
-    return this.genBasicQrStringItem(VietQrFieldID.VERSION, this.data.version);
-  }
-
-  private genInitMethod() {
-    return this.genBasicQrStringItem(VietQrFieldID.INITIAL_METHOD, this.data.initMethod);
-  }
-
-  private genMerchantAccInfo() {
-    return this.genBasicQrStringItem(
-      VietQrFieldID.MERCHANT_ACCOUNT_INFO,
-      this.genGUIDInfo() + this.genBeneficiaryOrg() + this.genServiceCodeInfo(),
-    );
-  }
-
-  private genGUIDInfo(): string {
-    return this.genBasicQrStringItem(MerchantAccInfoFieldID.GUID, this.data.merchantAccInfo.guid);
-  }
-
-  private genBeneficiaryOrg(): string {
-    return this.genBasicQrStringItem(
-      MerchantAccInfoFieldID.BENEFICIARY_ORGANIZATION,
-      this.genAcquierInfo() + this.genMerchantIdInfo(),
-    );
-  }
-
-  private genAcquierInfo(): string {
-    return this.genBasicQrStringItem(
-      BeneficaryOrganizationFieldID.ACQUIER_ID,
-      this.data.merchantAccInfo.beneficiaryOrg.acquierId,
-    );
-  }
-
-  private genMerchantIdInfo(): string {
-    return this.genBasicQrStringItem(
-      BeneficaryOrganizationFieldID.MERCHANT_ID,
-      this.data.merchantAccInfo.beneficiaryOrg.merchantId,
-    );
-  }
-
-  private genServiceCodeInfo(): string {
-    return this.genBasicQrStringItem(
-      MerchantAccInfoFieldID.SERVICE_CODE,
-      this.data.merchantAccInfo.serviceCode,
-    );
-  }
-
-  private genCategoryCodeInfo(): string {
-    return this.genBasicQrStringItem(
-      VietQrFieldID.MERCHANT_CATEGORY_CODE,
-      this.data.merchantCategoryCode,
-    );
-  }
-
-  private genCurrencyInfo(): string {
-    return this.genBasicQrStringItem(VietQrFieldID.TRANSACTION_CURRENCY, this.data.txnCurrency);
-  }
-
-  private genAmountInfo(): string {
-    return this.genBasicQrStringItem(VietQrFieldID.TRANSACTION_AMOUNT, this.data.txnAmount);
-  }
-
-  private genTipOrConvenienceIndicatorInfo(): string {
-    return (
-      this.genBasicQrStringItem(
-        VietQrFieldID.TIP_OR_CONVENIENCE_INDICATOR,
-        this.data.tipConvenienceIndicator,
-      ) +
-      this.genConvenienceFeeFixed() +
-      this.genConvenienceFeePercentage()
-    );
-  }
-
-  private genConvenienceFeeFixed(): string {
-    return this.data.tipConvenienceIndicator === TipOrConvenienceIndicatorType.FEE_FIXED
-      ? this.genBasicQrStringItem(
-          VietQrFieldID.CONVENIENCE_FEE_FIXED,
-          this.data.convenienceFeeFixed,
-        )
-      : '';
-  }
-
-  private genConvenienceFeePercentage(): string {
-    return this.data.tipConvenienceIndicator === TipOrConvenienceIndicatorType.FEE_PERCENTAGE
-      ? this.genBasicQrStringItem(
-          VietQrFieldID.CONVENIENCE_FEE_PERCENTAGE,
-          this.data.convenienceFeePercentage,
-        )
-      : '';
-  }
-
-  private genCountryCodeInfo(): string {
-    return this.genBasicQrStringItem(VietQrFieldID.COUNTRY_CODE, this.data.countryCode);
-  }
-
-  private genMerchantNameInfo(): string {
-    return this.genBasicQrStringItem(VietQrFieldID.MERCHANT_NAME, this.data.merchantName);
-  }
-
-  private genMerchantCityInfo(): string {
-    return this.genBasicQrStringItem(VietQrFieldID.MERCHANT_CITY, this.data.merchantCity);
-  }
-
-  private genPostalCodeInfo(): string {
-    return this.genBasicQrStringItem(VietQrFieldID.POSTAL_CODE, this.data.postalCode);
-  }
-
-  private genAdditionalData(): string {
-    if (!this.data.additionalData) return '';
-    const d = this.data.additionalData;
-    const inner = [
-      this.genBasicQrStringItem(AdditionalDataFieldID.BILL_NUMBER, d.billNumber),
-      this.genBasicQrStringItem(AdditionalDataFieldID.MOBILE_NUMBER, d.mobileNumber),
-      this.genBasicQrStringItem(AdditionalDataFieldID.STORE_LABEL, d.storeLabel),
-      this.genBasicQrStringItem(AdditionalDataFieldID.LOYALTY_NUMBER, d.loyaltyNumber),
-      this.genBasicQrStringItem(AdditionalDataFieldID.REFERENCE_LABEL, d.referenceLabel),
-      this.genBasicQrStringItem(AdditionalDataFieldID.CUSTOMER_LABEL, d.customerLabel),
-      this.genBasicQrStringItem(AdditionalDataFieldID.TERMINAL_LABEL, d.terminalLabel),
-      this.genBasicQrStringItem(AdditionalDataFieldID.PURPOSE_OF_TRANSACTION, d.purposeOfTxn),
-      this.genBasicQrStringItem(
-        AdditionalDataFieldID.ADDITIONAL_CONSUMER_DATA_REQUEST,
-        d.additionalConsumerDataReq,
-      ),
-    ].join('');
-    return this.genBasicQrStringItem(VietQrFieldID.ADDITIONAL_DATA, inner);
-  }
-
-  private genLanguageTemplateInfo(): string {
-    if (!this.data.languageTemplate) return '';
-    const inner = [
-      this.genBasicQrStringItem(
-        LanguageTemplateFieldID.LANGUAGE_PREFERENCE,
-        this.data.languageTemplate.preference || null,
-      ),
-      this.genBasicQrStringItem(
-        LanguageTemplateFieldID.ALTERNATE_MERCHANT_NAME,
-        this.data.languageTemplate.merchantName || null,
-      ),
-      this.genBasicQrStringItem(
-        LanguageTemplateFieldID.ALTERNATE_MERCHANT_CITY,
-        this.data.languageTemplate.merchantCity || null,
-      ),
-    ].join('');
-    return this.genBasicQrStringItem(VietQrFieldID.LANGUAGE_TEMPLATE, inner);
   }
 }
