@@ -7,33 +7,68 @@ name: release
 # Authenticates by npm TRUSTED PUBLISHING (OIDC): there is no token. npmjs.com →
 # vietqrjs → Settings → Trusted Publisher names this repository and this
 # workflow file (`release.yml`); npm then accepts a publish only from a run of
-# exactly that. Nothing to leak, nothing to rotate, and 2FA is not asked for.
-# Renaming this file breaks publishing until the trusted publisher is updated.
+# exactly that. Renaming this file breaks publishing until the trusted
+# publisher is updated.
+#
+# Two jobs, so the OIDC token never meets a dependency: `package` installs,
+# tests, builds and packs with read-only permissions; `publish` alone may mint
+# the token, and installs nothing — it publishes the packed tarball with
+# lifecycle scripts off. Actions are pinned to commit SHAs (the tag in the
+# trailing comment), and npm to an exact version.
+#
+# What this repository cannot enforce (private, GitHub Free): a protected
+# environment with required reviewers, and a ruleset on who may push `v*`
+# tags. Anyone who can push a tag can publish. The master-ancestry check
+# below is a tripwire, not a control — the tagged commit supplies this file.
 on:
   push:
     tags: ['v*']
 
 permissions:
   contents: read
-  id-token: write # the OIDC token npm exchanges for a publish, and provenance
 
 jobs:
-  publish:
+  package:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: The tag matches package.json
+        run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
+      - name: The tagged commit is on master
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/master
+      - run: npm ci
+      - run: npm run lint:check
+      - run: npm run typecheck
+      - run: npm test -- --maxWorkers=2
+      - run: npm run build
+      - run: npm pack
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tarball
+          path: vietqrjs-*.tgz
+          if-no-files-found: error
+
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # the OIDC token npm exchanges for a publish, and provenance
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
-          cache: npm
-      # Trusted publishing needs a recent npm CLI; do not rely on the one the
-      # Node release bundles.
-      - run: npm install -g npm@latest
-      - run: npm --version
-      - run: npm ci
-      - name: The tag matches package.json
-        run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
-      # prepublishOnly runs the build and the tests. Provenance is generated
-      # from the same OIDC identity.
-      - run: npm publish --provenance --access public
+      # Trusted publishing needs npm >= 11.5.1; pinned, never `latest`, in the
+      # one job that holds the token.
+      - run: npm install -g npm@11.20.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: tarball
+      - run: npm publish ./vietqrjs-*.tgz --ignore-scripts --provenance --access public
